@@ -1,6 +1,6 @@
 # Task Tracker
 
-> Last Updated: 2026-11-11
+> Last Updated: 2026-11-19
 
 ## Current Phase
 Phase: Active Development
@@ -8,9 +8,34 @@ Goal: Establish F3 documentation, address architectural concerns, continue featu
 Target: [TODO: Define target date]
 
 ## In Progress
-- None currently
+- [ ] **Deploy the financial products Azure Function** `priority: high`
+  - Provision a Function App (Flex Consumption, Linux, Node 24) + Key Vault + managed identity; App Settings per `functions/financial-products-import/README.md`
+  - Publish with the prebuilt `--no-build` steps; run it manually once and check App Insights; add an alert on failed invocations
+  - Watch the first scheduled run (02:00 UTC); then tick the remaining SPEC §14 criterion
+- [x] **Financial products import as an Azure Function** (SPEC §14, PLAN Phase 10, ADR-010), 2026-11-20
+  - C0 ✅ (2026-11-20): docs; DELETE isolation verified (CMS `_Content` 6 → 6, identical); Development back on `LocalEmulator`, emulator keys in user-secrets
+  - C1 ✅ (2026-11-20): scaffold, `readSettings`, `fetchFeed`; 41 tests; live fetch of the real feed (82)
+  - C2 ✅ (2026-11-20): `config/feed.schema.json` (types + required only; value rules move to the mapping) + Ajv validator; 90 tests; real feed 82/82 valid
+  - C3 ✅ (2026-11-20): JSONata mapping engine, custom functions, `mapping.json` / `document.schema.json` / `graph-types.json` / meta schema, CI guards; 205 tests; 82/82 real products identical to the C# output
+  - C4 ✅ (2026-11-20): Graph REST client + NDJSON/types payloads + shared retry; 236 tests; real-feed NDJSON byte-identical to C#; read-only live check on the real Graph
+  - C5 ✅ (2026-11-20): import service (all checks before purge, dedupe, MAX_PRODUCTS, batches, cancellation) + timer function; 260 tests; verified in the real Functions host (skipped / failed paths, no cloud writes)
+  - C6 ✅ (2026-11-20): README, architecture/api/changelog; real-Graph E2E runs `67747b000384` and `d17e305b46c4` succeeded, all 9 SingleKey checks against the live feed pass, CMS content unchanged; run-id logging gap found and fixed
+
+## Completed
+- [x] **External financial products in Optimizely Graph** (2026-11-18; SPEC §13, PLAN Phase 9, ADR-009) — C0–C6 done, 73 tests, live E2E against the local Graph
 
 ## Up Next
+- [ ] **Run "Financial Products Import" from Admin → Scheduled Jobs (local)** `priority: high`
+  - Serve the sample feed (`npx http-server docs/samples -p 8090`), start the job; expect "Imported 3 financial products … skipped: 1, invalid fields cleared: 1"
+- [x] **Verify the financial products Cloud protocol against a real Graph instance** (2026-11-19: 20 products imported via Rest/Cloud, verified with SingleKey queries)
+  - Needs cloud Graph keys; check `POST/DELETE /api/content/v2/data`, document shape (`_rbac` array + `Status`/`ContentType`/`Language`), SingleKey visibility; then compare `Client = Sdk`
+  - 2026-11-19: keys provisioned; routes match the docs; writer resolves to Rest/Cloud; first-run purge fixed (source `fin` not created yet). Done: run 6a6be3a24e62 (20, capped), then full run 1d64c3a959d8 — 82/82 indexed, purge verified, `MaxProducts` removed from Development. Optional: compare `Client = Sdk`
+- [ ] **Configure the real financial products feed per environment** `priority: medium`
+  - `FinancialProducts:Feed:BaseUrl`/`Path`/`ApiKey` in DXP App Settings; enable and schedule the job
+  - 2026-11-19: real feed verified locally (no auth, `{content:[…], totalSize}` envelope, 82 items, rates are fractions; client fixed, all 82 map with 0 skipped / 0 dropped)
+- [ ] **Move Graph keys out of appsettings.Development.json** `priority: high`
+  - Real cloud Graph keys are now inline (2026-11-19); move them to user-secrets before any commit of that file
+  - ✅ 2026-11-20: the file is gitignored. The emulator keys are in user-secrets; the cloud keys moved to the Function's gitignored `local.settings.json` (C1)
 - [ ] **Provision Optimizely Graph and Opti ID credentials** `priority: high`
   - Graph: `Optimizely:ContentGraph:AppKey`/`Secret`/`SingleKey`; Opti ID: `EPiServer:OptimizelyIdentity:*`; Opal: `EPiServer:OpalChat:InstanceId`
   - user-secrets locally, DXP App Settings per environment; then run the Graph sync job and verify Opti ID role mapping (`MappedRoles`)

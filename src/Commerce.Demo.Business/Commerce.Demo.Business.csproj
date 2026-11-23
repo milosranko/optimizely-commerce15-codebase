@@ -16,4 +16,8 @@
     <ProjectReference Include="..\Commerce.Demo.Models\Commerce.Demo.Models.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Commerce.Demo.Tests" />
+  </ItemGroup>
+
 </Project>

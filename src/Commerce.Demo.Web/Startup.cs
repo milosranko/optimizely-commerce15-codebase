@@ -7,6 +7,7 @@ using Commerce.Demo.Business.Features.CookieConsentAudit.Options;
 using Commerce.Demo.Business.Features.CookieConsentAudit.Services;
 using Commerce.Demo.Business.Features.FilesImport.Interfaces;
 using Commerce.Demo.Business.Features.FilesImport.Services;
+using Commerce.Demo.Business.Features.FinancialProducts;
 using Commerce.Demo.Business.Features.Sitemaps;
 using Commerce.Demo.Business.Features.SiteSettings.Interfaces;
 using Commerce.Demo.Business.Features.SiteSettings.Services;
@@ -248,6 +249,10 @@ public class Startup
         services.Configure<CookieConsentAuditOptions>(
             _configuration.GetSection(CookieConsentAuditOptions.SectionName));
 
+        // External financial products → own Optimizely Graph source (ADR-009). Safe without configuration;
+        // FinancialProductsImportJob checks FinancialProducts:Feed and Optimizely:ContentGraph before running.
+        services.AddFinancialProductsImport(_configuration);
+
         // Throttle the anonymous consent-audit endpoint per client IP to prevent audit-store flooding.
         services.AddRateLimiter(options =>
         {
@@ -431,7 +436,6 @@ public class Startup
                 x.DefaultLanguage = "en";
                 x.WeightBase = "lbs";
                 x.LengthBase = "in";
-                //x.Sites = new ItemCollection<string>([SiteDefinition.Current.Id.ToString()]);
             });
 
             #endregion

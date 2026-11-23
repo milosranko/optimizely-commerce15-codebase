@@ -1,0 +1,48 @@
+{
+  "$comment": "Feed item → Graph document for source 'fin' (ADR-010). Each string is a JSONata expression evaluated against one feed item ($object/$each switch the context). Null or no result writes null. Custom functions: $text(s, max), $code(s), $currency(s), $httpUrl(s), $amount(n), $rate(n), $period(n), $utcDate(s). Keys must exist in graph-types.json and document.schema.json (npm test checks both). Keep in step with the C# FinancialProductMapper (local job).",
+  "$id": "$lowercase(productId)",
+  "fields": {
+    "ProductId$$String": "$lowercase(productId)",
+    "Name$$String___searchable": "$text(name, 200)",
+    "ProductType$$String": "$code(productType)",
+    "Currency$$String": "$currency(currency)",
+    "ProductStatus$$String": "$code(productStatus)",
+    "Bank": {
+      "$object": "bank",
+      "fields": {
+        "BankName$$String___searchable": "$text(bankName, 200)",
+        "LogoUrl$$String": "$httpUrl(logoUrl)"
+      }
+    },
+    "DepositRequirement": {
+      "$object": "depositRequirement",
+      "fields": {
+        "Min$$Float": "$amount(min)",
+        "Max$$Float": "$amount(max)"
+      }
+    },
+    "PeriodFeature": {
+      "$object": "periodFeature",
+      "fields": {
+        "NoticePeriod$$Int": "$period(noticePeriod)",
+        "TermPeriod$$Int": "$period(termPeriod)"
+      }
+    },
+    "ProductAvailability": {
+      "$object": "productAvailability",
+      "fields": {
+        "AvailableFrom$$DateTime": "$utcDate(availableFrom)",
+        "AvailableUntil$$DateTime": "$utcDate(availableUntil)"
+      }
+    },
+    "RateDetails": {
+      "$each": "rateDetails[$ != null][[0..99]]",
+      "item": {
+        "AerRate$$Float": "$rate(aerRate)",
+        "GrossRate$$Float": "$rate(grossRate)",
+        "StartDate$$DateTime": "$utcDate(startDate)",
+        "EndDate$$DateTime": "$utcDate(endDate)"
+      }
+    }
+  }
+}

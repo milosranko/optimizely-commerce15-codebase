@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://commerce-demo.local/schemas/financial-products/document.schema.json",
+  "title": "Mapped FinancialProduct document (before system fields)",
+  "description": "Checked after mapping and before anything in Graph changes. A failure here is a broken rule in mapping.json, so the whole run is aborted. Every field is always written (null when empty), and unknown fields are rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ProductId$$String", "Name$$String___searchable", "ProductType$$String", "Currency$$String", "ProductStatus$$String", "Bank", "DepositRequirement", "PeriodFeature", "ProductAvailability", "RateDetails"],
+  "properties": {
+    "ProductId$$String": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "Name$$String___searchable": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "ProductType$$String": { "$ref": "#/$defs/code" },
+    "Currency$$String": { "type": ["string", "null"], "pattern": "^[A-Z]{3}$" },
+    "ProductStatus$$String": { "$ref": "#/$defs/code" },
+    "Bank": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["BankName$$String___searchable", "LogoUrl$$String"],
+      "properties": {
+        "BankName$$String___searchable": { "type": ["string", "null"], "minLength": 1, "maxLength": 200 },
+        "LogoUrl$$String": { "type": ["string", "null"], "pattern": "^https?://" }
+      }
+    },
+    "DepositRequirement": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["Min$$Float", "Max$$Float"],
+      "properties": {
+        "Min$$Float": { "$ref": "#/$defs/amount" },
+        "Max$$Float": { "$ref": "#/$defs/amount" }
+      }
+    },
+    "PeriodFeature": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["NoticePeriod$$Int", "TermPeriod$$Int"],
+      "properties": {
+        "NoticePeriod$$Int": { "$ref": "#/$defs/period" },
+        "TermPeriod$$Int": { "$ref": "#/$defs/period" }
+      }
+    },
+    "ProductAvailability": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["AvailableFrom$$DateTime", "AvailableUntil$$DateTime"],
+      "properties": {
+        "AvailableFrom$$DateTime": { "$ref": "#/$defs/utcDate" },
+        "AvailableUntil$$DateTime": { "$ref": "#/$defs/utcDate" }
+      }
+    },
+    "RateDetails": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["AerRate$$Float", "GrossRate$$Float", "StartDate$$DateTime", "EndDate$$DateTime"],
+        "properties": {
+          "AerRate$$Float": { "$ref": "#/$defs/rate" },
+          "GrossRate$$Float": { "$ref": "#/$defs/rate" },
+          "StartDate$$DateTime": { "$ref": "#/$defs/utcDate" },
+          "EndDate$$DateTime": { "$ref": "#/$defs/utcDate" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "code": { "type": ["string", "null"], "minLength": 1, "maxLength": 50 },
+    "amount": { "type": ["number", "null"], "minimum": 0 },
+    "period": { "type": ["integer", "null"], "minimum": 0 },
+    "rate": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
+    "utcDate": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?Z$" }
+  }
+}

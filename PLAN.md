@@ -249,6 +249,42 @@ External system integrations.
 
 ---
 
+## Phase 9: External Financial Products in Graph (COMPLETE — cloud verification pending, ADR-009)
+
+Detailed plan: SPEC §13. Each component follows the Build ↔ Guide cycle.
+
+- [x] **C0** Foundation + spike against the local Graph (findings in devlog Session 4, ADR-009)
+- [x] **C1** Feed client (Integrations): typed HttpClient, DTOs, `FinancialProductsFeedOptions`
+- [x] **C2** Graph document model + mapper (Business/Features/FinancialProducts)
+- [x] **C3** `IFinancialProductsGraphWriter` + SDK writer (`Optimizely.Graph.Source.Sdk` 2.0.1 in Core; Cloud only)
+- [x] **C4** REST writer + `GraphContentSourceClient` (Integrations) with Cloud / LocalEmulator protocol profiles
+- [x] **C5** Import service, `FinancialProductsImportJob`, options + DI (writer chosen by `FinancialProducts:GraphClient`)
+- [x] **C6** Tests (mapper, feed client, NDJSON/schema builder, import service) + docs (architecture, stack, api)
+
+---
+
+## Phase 10: Financial Products Import as an Azure Function (COMPLETE — Azure deployment pending, ADR-010)
+
+Detailed requirements: SPEC §14. Project: `functions/financial-products-import/` (TypeScript, Node 24, `@azure/functions` v4, `jsonata`, `ajv`). Each component follows the Build ↔ Guide cycle.
+
+- [x] **C0** Foundation (2026-11-20):
+  - SPEC §14, this phase and ADR-010.
+  - DELETE isolation check on the cloud Graph, with CMS content indexed.
+  - `appsettings.Development.json` goes back to `LocalEmulator`, and the Graph keys move to user-secrets.
+- [x] **C1** (2026-11-20) Scaffold, settings validation, feed client. Tests: envelope variants, partial feed, size cap, retry, https only.
+- [x] **C2** (2026-11-20) `config/feed.schema.json` and the Ajv validator. The schema checks types and required fields only; value rules live in the mapping (parity with C#). Tests: sample feed, envelope fixture, bad cases.
+- [x] **C3** (2026-11-20) Mapping engine, the custom functions and the rule files:
+  - Custom JSONata functions: `$utcDate`, `$httpUrl`, `$rate`, `$code`.
+  - Rule files: `mapping.json`, `mapping.meta.schema.json`, `document.schema.json`, `graph-types.json`.
+  - CI guards, and a parity test against the C# mapper.
+- [x] **C4** (2026-11-20) Graph REST client (`sourceExists`, DELETE, PUT types, POST NDJSON) and the NDJSON builder.
+- [x] **C5** (2026-11-20) Import service and timer function. Tests: ordering, abort rules, `MAX_PRODUCTS`, logging.
+- [x] **C6** (2026-11-20) Docs and ops:
+  - README (Flex Consumption, Key Vault references, managed identity), architecture, api, stack.
+  - Run end to end against the real Graph.
+
+---
+
 ## Forward Plan — Remaining Work
 
 ### Priority 1: Wire Up E-Commerce Flow

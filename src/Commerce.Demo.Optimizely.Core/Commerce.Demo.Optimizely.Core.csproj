@@ -51,6 +51,9 @@
          Registered in Startup only when Optimizely:ContentGraph keys are configured. -->
     <PackageReference Include="Optimizely.Graph.Cms" Version="13.6.0" />
     <PackageReference Include="Optimizely.Graph.Commerce" Version="15.5.0" />
+    <!-- Custom Graph source for external financial products, SDK writer only (ADR-009). Cloud only: its purge
+         route wipes every document on the local emulator. Brings Newtonsoft.Json 13.0.3. -->
+    <PackageReference Include="Optimizely.Graph.Source.Sdk" Version="2.0.1" />
     <PackageReference Include="Stott.Optimizely.RobotsHandler" Version="7.0.1" />
     <PackageReference Include="Stott.Security.Optimizely" Version="7.1.1" />
   </ItemGroup>

@@ -35,6 +35,7 @@ All Optimizely packages are referenced only in `Commerce.Demo.Optimizely.Core` (
 | EPiServer.Forms / Forms.Samples | 6.0.2 / 5.0.0 | Forms (startup workaround: `FormsAclJobRegistrationInitialization`) |
 | EPiServer.Labs.LanguageManager | 6.0.0 | Language management (`AddLanguageManager()` required) |
 | Optimizely.Graph.Cms / Optimizely.Graph.Commerce | 13.6.0 / 15.5.0 | Content Graph for CMS + catalog content (replaces EPiServer Find) |
+| Optimizely.Graph.Source.Sdk | 2.0.1 | SDK writer for the external financial products Graph source (ADR-009); Cloud only, brings Newtonsoft.Json 13.0.3 |
 
 Removed in the upgrade (no CMS 13 build): EPiServer.Find.Cms, EPiServer.Find.Commerce, EPiServer.Commerce.FindSearchProvider, EPiServer.Labs.ContentManager, DoubleJay.Epi.ConfigurableColorPicker, DoubleJay.Epi.EnhancedPropertyList, Geta.Optimizely.DdsAdmin.
 
@@ -86,6 +87,24 @@ Removed in the upgrade (no CMS 13 build): EPiServer.Find.Cms, EPiServer.Find.Com
 | eslint-plugin-react-hooks | React hooks linting rules |
 | eslint-plugin-react-refresh | React refresh linting |
 | globals | Global variable definitions |
+
+## Azure Function: Financial Products Import (ADR-010)
+
+`functions/financial-products-import/` is a standalone npm project, outside the .NET solution. Versions are pinned exactly.
+
+| Package | Version | Purpose |
+|---------|---------|---------|
+| Node.js | ≥ 22.12 (Azure: Node 24) | Runtime |
+| @azure/functions | 4.17.1 | Functions v4 programming model (timer trigger) |
+| typescript | 6.0.3 | Compiler. 7.x is not used because typescript-eslint 8.73 supports TypeScript < 6.1 only |
+| typescript-eslint / eslint / @eslint/js | 8.73.0 / 10.15.0 / 10.0.1 | Lint (`strictTypeChecked`) |
+| vitest | 5.1.1 | Tests |
+| @types/node | 22.20.5 | Node 22 typings; the code uses only APIs that Node 24 also has |
+| ajv | 8.20.0 | JSON Schema 2020-12 validation of the feed (`Ajv2020`, strict mode, `allErrors`) |
+
+| jsonata | 2.2.2 | Mapping expressions in `config/mapping.json` (custom functions passed as bindings) |
+
+`ajv-formats` is not used; the schemas use patterns instead of formats.
 
 ## NuGet Feeds
 

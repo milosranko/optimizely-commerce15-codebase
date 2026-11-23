@@ -214,6 +214,98 @@ Each removed add-on has either no caller, a single trivial usage, or a supported
 
 ---
 
+## ADR-009: External Financial Products as a Custom Optimizely Graph Source
+Date: 2026-11-18
+Status: Accepted
+
+### Context
+Savings/term-deposit products from an external JSON API must be typed and queryable in Optimizely Graph. They are not CMS content (no content type, no tree, no editors) and not the CMS connected-content-sources feature. Local development runs against **LDA Local Graph 1.2.3** (third-party emulator, `http://127.0.0.1:8082`), not the real service.
+
+A spike on 2026-11-18 (devlog Session 4) established:
+- Schema: `PUT /api/content/v3/types?id=fin` works on the emulator; arrays of objects must be declared `"type": "[FinancialRate]"`.
+- Documents: typed field names (`Name$$String___searchable`, `Min$$Float`, …), `_rbac` must be an **array** (`["r:Everyone:Read"]`) — as a string the document is stored but invisible to SingleKey queries.
+- Emulator protocol differs from the documented cloud API: no `POST /api/content/v2/data` (404); ingestion is `POST /_stream`; **`DELETE /api/content/v2/data` ignores `id` and wipes all documents including CMS content**; scoped cleanup is `DELETE /api/content/v3/sources?id=fin&mode=reset` (also removes the source's types).
+- `Optimizely.Graph.Source.Sdk` 2.0.1: no nullable value types, `long`, `decimal` or `DateTimeOffset` (`NotImplementedException`); nulls must become `0` / `0001-01-01`; `List<T>` of objects is emitted as `"type": "List\`1"` → untyped `JSON` field; data route hardcoded to `/api/content/v2/data` (404 on emulator); `DeleteContentAsync()` = `DELETE /api/content/v2/data?id=…` (wipes all documents on the emulator); `_rbac` sent as string; no `CancellationToken`; a null nested object fails serialization (`TargetException`); type/language configuration is **process-wide static** (`SourceConfigurationModel`), so a second configuration throws unless `SourceConfigurationModel.Reset()` is called first.
+
+### Decision
+- Dedicated Graph source **`fin`** (≤ 4 chars, `a-z0-9`; never `default`, because a type save replaces every type in its source). Type `FinancialProduct`, language `en`.
+- **Full refresh** per run: purge the `fin` source, push the schema, index in batches.
+- Trigger: CMS scheduled job (`FinancialProductsImportJob`).
+- Two writers behind `IFinancialProductsGraphWriter`, chosen by `FinancialProducts:GraphClient`:
+  - **Rest** (default): own typed HttpClient (`GraphContentSourceClient`, Integrations) with protocol profile `FinancialProducts:GraphProtocol` = `Cloud` (`POST/DELETE /api/content/v2/data?id=fin`) or `LocalEmulator` (`POST /_stream`, purge via `DELETE /api/content/v3/sources?id=fin&mode=reset` then re-PUT types). Correct nulls and typed `RateDetails`.
+  - **Sdk**: `Optimizely.Graph.Source.Sdk` 2.0.1 (in Core, per ADR-002), kept at the user's request for comparison. **Cloud only** — refuses to run with `LocalEmulator`. Known lossy behaviour documented above.
+
+### Options Considered
+1. **REST + SDK behind one interface (chosen).**
+2. **REST only:** recommended by the spike (correct data, works locally); not chosen — the SDK path is wanted for comparison against the cloud service.
+3. **SDK only:** rejected — cannot store nulls, breaks `RateDetails`, cannot write to the local emulator.
+4. **CMS content type / connected content sources:** rejected — the data must not be CMS content.
+
+### Rationale
+A custom source keeps external data isolated from CMS content, schema-typed and queryable with the existing SingleKey. The protocol profile is required because the local emulator and the cloud service differ in data and purge routes, and the documented cloud purge route is destructive on the emulator.
+
+### Consequences
+- Results are briefly empty during a full-refresh run.
+- The Cloud protocol and the document shape (array `_rbac` plus `Status`/`ContentType`/`Language` fields) were verified against a real Graph instance on 2026-11-19 (Rest/Cloud, 20 products, SingleKey queries incl. nested filters, fulltext and facets). On the first run the source does not exist yet: purge checks `GET /api/content/v3/types?id=` and skips the data DELETE on 404; the types PUT creates the source. External types expose no `_metadata` field.
+- The SDK writer stores nulls as `0` / `0001-01-01T00:00:00Z` and `RateDetails` as JSON; consumers must not rely on it for null semantics.
+- Adds `Optimizely.Graph.Source.Sdk` 2.0.1 → Newtonsoft.Json 13.0.3 dependency (runtime only; app code stays on System.Text.Json, ADR-008).
+- Each DXP environment needs Graph keys and the feed API key in App Settings; the `fin` source is created by the first job run.
+
+---
+
+## ADR-010: Financial Products Cloud Import as a TypeScript Azure Function with JSON Rule Files
+Date: 2026-11-20
+Status: Accepted
+
+### Context
+The CMS scheduled job (ADR-009) maps the feed in C# code. Changing a mapping or validation rule therefore needs a code change and a full DXP deployment of the CMS. The job also runs inside the CMS host. Two things are now wanted:
+- The cloud import should run on its own daily schedule.
+- Its mapping and validation rules should live in reviewable JSON files.
+
+Session 5 (2026-11-19) verified the following on the real Graph and the real feed:
+- The Cloud REST protocol, the document shape and SingleKey visibility.
+- The first run when the source doesn't exist yet.
+- The feed envelope `{content, totalSize}`.
+
+During Session 5, the local CMS job wrote to the cloud `fin` source.
+
+### Decision
+- A **TypeScript / Node 24 Azure Function** (`functions/financial-products-import/`, `@azure/functions` v4, timer trigger) runs the cloud import daily.
+- **Rule files are deployed with the app** in `config/`:
+  - `feed.schema.json` and `document.schema.json`: JSON Schema 2020-12, validated with Ajv.
+  - `mapping.json`: JSONata expressions per output field.
+  - `graph-types.json`: the `PUT /types` body.
+- The only rules written in code are a small set of custom JSONata functions (`$utcDate`, `$httpUrl`, `$rate`, `$code`) and the engine's system fields (`_rbac`, `Status`, `ContentType`, `Language`, `_metadata`).
+- The Function uses the **Graph REST API**, not the SDK (see ADR-009 for the SDK limitations). It uses the same routes and order as the C# Rest/Cloud writer:
+  1. Check that the source exists.
+  2. `DELETE data?id=fin` (only if the source exists).
+  3. `PUT types`.
+  4. `POST` NDJSON batches.
+- **The Function is the only writer to the cloud `fin` source.** The CMS job stays in the solution as the local and emulator implementation. `appsettings.Development.json` goes back to `Protocol = LocalEmulator`, and the job is not enabled in DXP.
+
+### Options Considered
+1. **TS Function + JSONata + Ajv (chosen):**
+   - mature, declarative transformation language
+   - JSON Schema is native to the platform
+   - language-neutral REST calls
+2. **C# isolated-worker Function that reuses the existing Business/Integrations code:** rejected. The mapping would stay in code, and the Function would take a dependency on Optimizely-referencing projects.
+3. **Keep the CMS job and move only its rules to JSON:** rejected. The import would still be tied to CMS deployments and the CMS host.
+4. **Rule files in Blob Storage, editable at runtime:** rejected for now. Rule changes would go unreviewed, and a bad rule could reach production without CI catching it.
+
+### Rationale
+JSON rule files with CI guards (every expression compiles, every output key exists in `graph-types.json`, a parity test on the sample feed) make mapping changes reviewable and safe without touching the code. A single cloud writer avoids two full-refresh imports overwriting each other.
+
+### Consequences
+- There are now two implementations of the same mapping (C# for local, JSONata for cloud). The shared fixture `docs/samples/financial-products.sample.json` and a parity test keep them aligned, and a mapping change must be made in both or the local job will drift.
+- A new deployment unit: a Function App (Flex Consumption, Node 24) with Key Vault references and a managed identity. This is separate from the DXP pipeline.
+- Rule changes go live only after a redeploy (this is intended).
+- DELETE isolation was verified on 2026-11-20 with CMS content indexed: `DELETE data?id=fin&languages=en` left all 6 CMS `default` documents unchanged, including the `en` ones (devlog Session 6).
+
+### Amendment (2026-11-23): Node 24
+The Function App runs on **Node 24** instead of Node 22. No code or dependency change was needed: the dependencies are pure JavaScript, `engines` stays `>=22.12`, and `@types/node` stays on 22 (the code uses only APIs that Node 24 also has). The full test suite and a load test of the deployment package ran on Node 24 (devlog Session 7).
+
+---
+
 ## Quick Reference
 
 | ADR | Title | Status | Date |
@@ -226,3 +318,5 @@ Each removed add-on has either no caller, a single trivial usage, or a supported
 | 006 | Minimal API for Custom Endpoints | Accepted | [Retroactive] |
 | 007 | Cookie Consent Capture Hardening | Accepted | 2026-05-30 |
 | 008 | Platform Upgrade to .NET 10 / CMS 13 / Commerce 15 | Accepted | 2026-11-11 |
+| 009 | External Financial Products as a Custom Optimizely Graph Source | Accepted | 2026-11-18 |
+| 010 | Financial Products Cloud Import as a TypeScript Azure Function | Accepted | 2026-11-20 |

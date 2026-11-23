@@ -17,4 +17,8 @@
     <PackageReference Include="PayPalServerSDK" Version="2.4.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Commerce.Demo.Tests" />
+  </ItemGroup>
+
 </Project>

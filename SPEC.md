@@ -320,6 +320,54 @@ Fashion (Catalog - USD, English)
 
 ---
 
+### 13. External Financial Products in Optimizely Graph (Implemented — ADR-009)
+
+**User Story:** As a frontend developer, I want savings/term-deposit products from an external provider available as typed, queryable data in Optimizely Graph, so the SPA can list, filter and search them without a backend call per product.
+
+**Scope:** The data is **not CMS content** — no content type, nothing in the content tree, no editor manages it, and it is not the CMS connected-content-sources feature. Graph only needs a dedicated content source (`fin`) with its own schema, plus the data.
+
+**Source:** JSON HTTP API (list of products). Imported fields: `productId`, `productType`, `name`, `bank.bankName`, `bank.logoUrl`, `currency`, `depositRequirement.min/max`, `periodFeature.noticePeriod/termPeriod`, `productAvailability.availableFrom/availableUntil`, `rateDetails[].aerRate/grossRate/startDate/endDate`, `productStatus`.
+
+**Graph type:** `FinancialProduct` (nested `Bank`, `DepositRequirement`, `PeriodFeature`, `ProductAvailability`, `RateDetails[FinancialRate]`), language `en`, readable by Everyone (SingleKey).
+
+**Acceptance Criteria:**
+- [x] CMS scheduled job "Financial Products Import" fetches the feed and fully refreshes the `fin` source (purge + re-index) — job registered and import service verified live; **running it from Admin is a pending manual check**
+- [x] CMS content in the `default` source is never affected by the import or its purge (verified live: `_Content` unchanged)
+- [x] Two Graph writers selectable by config: raw REST API (Cloud or LocalEmulator protocol) and Graph Source SDK (Cloud only, documented limitations)
+- [x] Invalid feed items are skipped and logged (by productId only); job status shows fetched/skipped/indexed counts
+- [x] Only absolute http(s) URLs are stored; no secrets logged; feed API key and Graph keys from configuration secrets only
+- [x] Works end-to-end against the local Graph (LDA emulator) with the REST writer
+- [ ] Cloud protocol (REST and SDK) verified against a real Optimizely Graph instance — needs cloud credentials
+
+### 14. Financial Products Import as an Azure Function (Planned — ADR-010)
+
+**User Story:** As an operator, I want the daily cloud import of financial products to run outside the CMS, with mapping and validation rules held in JSON files, so a mapping change needs no code change and the import does not depend on the CMS host.
+
+**Scope:** A TypeScript (Node 24) Azure Function in `functions/financial-products-import/`, outside the .NET solution. It writes the same Graph source (`fin`) and the same `FinancialProduct` types and document shape as §13. It is the **only writer to the cloud `fin` source**. The CMS job from §13 stays in the solution for local development and writes only to the local Graph emulator.
+
+**Behaviour:**
+- Timer trigger, NCRONTAB from `IMPORT_SCHEDULE` (default `0 0 2 * * *`, UTC). It does not run on startup.
+- Fetches the feed (https only, timeout, size cap, retries on 429/5xx). It accepts an array root or `{content|items|products|data:[…], totalSize?}`.
+- Validates the feed with JSON Schema 2020-12 (`config/feed.schema.json`). Unknown feed fields are allowed.
+- Maps each item with JSONata rules (`config/mapping.json`) and validates the result against `config/document.schema.json`.
+- Full refresh, in the same order as §13:
+  1. Check that the source exists.
+  2. `DELETE data?id=fin` (only if the source exists).
+  3. `PUT types`.
+  4. `POST` the data in NDJSON batches.
+
+**Acceptance Criteria:**
+- [ ] Runs daily on a CRON schedule and can be started manually through the Functions admin endpoint. Locally verified on 2026-11-20: the host registers the schedule `0 0 2 * * *`, and the admin trigger runs successfully. Still to observe: the first scheduled run in Azure.
+- [x] Mapping and validation rules live in `config/*.json`; changing a rule needs no code change (it is deployed with the app)
+- [x] An invalid envelope, a partial feed (`totalSize` > items), a mapping-rule failure or 0 valid products aborts the run **before** any purge, and Graph is left unchanged
+- [x] Invalid items are skipped and logged by productId and error path only (never values); a failed run shows as a failed invocation
+- [x] Output matches the CMS job (§13) for the sample feed: 3 indexed, 1 skipped, invalid logo cleared
+- [x] `npm test` fails if any mapping expression doesn't compile or any output key is missing from `graph-types.json`
+- [x] Secrets come from App Settings / Key Vault references only; keys and the feed body are never logged
+- [x] CMS content in the `default` source is unaffected: after two Function runs on 2026-11-20, all 6 CMS documents were identical (key, version, locale, lastModified).
+
+---
+
 ## User Flows
 
 ### Primary Flow: Browse and Purchase (Target)

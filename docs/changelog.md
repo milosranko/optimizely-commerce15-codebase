@@ -9,8 +9,11 @@
 - Hex colour editor (`HexColorPicker`) for `EventTuitionVariant.DisplayColor`
 - `/global.json` (.NET 10 SDK, Microsoft.Testing.Platform test runner); Web project user-secrets
 - `docs/plans/cms13-database-upgrade.md`
+- External financial products in Optimizely Graph (ADR-009): "Financial Products Import" scheduled job (disabled by default) fully refreshes Graph content source `fin` from a JSON feed; REST writer (Cloud / LocalEmulator) and Graph Source SDK writer (Cloud only); `FinancialProducts:*` settings; sample feed `docs/samples/financial-products.sample.json`
+- Azure Function `financialProductsImport` (ADR-010, `functions/financial-products-import/`): daily cloud import of the financial products feed into Graph source `fin`. TypeScript on Node 24. JSON rule files: `feed.schema.json` (JSON Schema), `mapping.json` (JSONata), `document.schema.json`, `graph-types.json`. CI guards and parity tests against the C# mapper. It is the only writer to the cloud `fin` source.
 
 ### Changed
+- The "Financial Products Import" CMS job is now for local development against the Graph emulator only (ADR-010). `appsettings.Development.json` uses `Protocol = LocalEmulator`, and the emulator keys are in user-secrets.
 - .NET 8 → .NET 10; Optimizely CMS 12.35 → 13.6, Commerce 14.48 → 15.5; NuGet feed → nuget.optimizely.com
 - Add-ons: Geta NotFoundHandler 8, Sitemaps 5, Categories 2.2; Stott Security 7.1, RobotsHandler 7.0; Forms 6.0; LanguageManager 6.0; CmsContentScaffolding 2.0
 - SiteDefinition APIs → CMS 13 Applications (`ISiteSettingsManager.SpecificSiteSettings` now takes `IRoutableApplication`)

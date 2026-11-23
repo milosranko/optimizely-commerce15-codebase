@@ -1,0 +1,67 @@
+[
+  {
+    "productId": "2156ef09-3916-40fd-a43f-1abd16d426b8",
+    "name": "1 Year Fixed Term Deposit",
+    "bank": {
+      "bankName": "Castle Trust Bank",
+      "colorHexCode": null,
+      "logoUrl": "https://assets.bondsmith.com/bank-logos/58ccec93-ccb2-4fb3-a307-d30db406fa80.png"
+    },
+    "productType": "TERM",
+    "exoticType": "NONE",
+    "currency": "GBP",
+    "startDate": null,
+    "accountHolderTypes": ["INDIVIDUAL", "JOINT"],
+    "guaranteeScheme": "FSCS",
+    "depositRequirement": { "min": 1000, "max": 120000 },
+    "interestFeature": { "accrualPeriod": "DAILY", "payoutPeriod": "ANNUALLY", "cutOffTime": "23:45:00" },
+    "periodFeature": { "noticePeriod": null, "termPeriod": 12, "coolOffPeriod": "NONE", "topUpWindowDays": null },
+    "productLiterature": {
+      "infoUrl": "https://assets.bondsmith.com/portal/bank/58ccec93-ccb2-4fb3-a307-d30db406fa80/product-documents/fe44bbd9-50f7-4dec-867e-cd5b864e4d7f/S0772_FSCS_Information_Sheet_-_Castle_Trust_Bank.pdf",
+      "tandcUrl": null,
+      "brochureUrl": "https://assets.bondsmith.com/summary-boxes/2156ef09-3916-40fd-a43f-1abd16d426b8/2156ef09-3916-40fd-a43f-1abd16d426b8 Product Summary Box.pdf"
+    },
+    "productAvailability": { "availableFrom": "2026-11-17", "availableUntil": null },
+    "rateDetails": [
+      { "aerRate": 0.05, "grossRate": 0.05, "startDate": "2026-11-17", "endDate": null, "announcedAt": "2026-11-17T00:00:00Z" }
+    ],
+    "allowsDeposits": true,
+    "productStatus": "ACTIVE",
+    "taxWrappers": ["NONE"],
+    "recordVersion": "4"
+  },
+  {
+    "productId": "8d0a4c52-7b1e-4f3a-9c6d-2e5f1a7b3c90",
+    "name": "95 Day Notice Account",
+    "bank": { "bankName": "Example Savings Bank", "colorHexCode": "#004488", "logoUrl": "https://assets.example.com/logos/example-savings.png" },
+    "productType": "NOTICE",
+    "currency": "GBP",
+    "depositRequirement": { "min": 1, "max": 85000 },
+    "periodFeature": { "noticePeriod": 95, "termPeriod": null },
+    "productAvailability": { "availableFrom": "2026-10-01", "availableUntil": "2027-03-31" },
+    "rateDetails": [
+      { "aerRate": 0.0455, "grossRate": 0.0446, "startDate": "2026-10-01", "endDate": "2026-12-31" },
+      { "aerRate": 0.0470, "grossRate": 0.0460, "startDate": "2027-01-01", "endDate": null }
+    ],
+    "productStatus": "ACTIVE"
+  },
+  {
+    "productId": "c41e7f88-2d6b-4a09-b3f5-6a8e9d0c1b27",
+    "name": "Easy Access Saver (withdrawn)",
+    "bank": { "bankName": "Example Savings Bank", "logoUrl": "javascript:alert(1)" },
+    "productType": "EASY_ACCESS",
+    "currency": "GBP",
+    "depositRequirement": null,
+    "periodFeature": null,
+    "productAvailability": { "availableFrom": "2025-01-15", "availableUntil": "2026-06-30" },
+    "rateDetails": [],
+    "productStatus": "WITHDRAWN"
+  },
+  {
+    "productId": "not-a-guid",
+    "name": "Invalid product (skipped by the mapper)",
+    "productType": "TERM",
+    "currency": "GBP",
+    "productStatus": "ACTIVE"
+  }
+]

@@ -1,0 +1,84 @@
+{
+  "content": [
+    {
+      "productId": "0A1B2C3D-4E5F-4071-8293-A4B5C6D7E8F9",
+      "name": "Easy Access Example Issue 2",
+      "bank": {
+        "bankName": "Example Bank International",
+        "colorHexCode": "",
+        "logoUrl": "https://assets.example.com/bank-logos/example-bank-international.png"
+      },
+      "productType": "INSTANT",
+      "exoticType": "NONE",
+      "currency": "GBP",
+      "startDate": null,
+      "accountHolderTypes": ["INDIVIDUAL", "JOINT", "COMPANY"],
+      "guaranteeScheme": "FSCS",
+      "depositRequirement": { "min": 1, "max": 5000000 },
+      "interestFeature": { "accrualPeriod": "DAILY", "payoutPeriod": "END_OF_DAY", "cutOffTime": "23:45:00" },
+      "periodFeature": { "noticePeriod": null, "termPeriod": null, "coolOffPeriod": "NONE", "topUpWindowDays": null },
+      "productLiterature": {
+        "infoUrl": "https://assets.example.com/product-documents/easy-access-2.pdf",
+        "tandcUrl": null,
+        "brochureUrl": "https://assets.example.com/summary-boxes/easy-access-2 Product Summary Box.pdf"
+      },
+      "productAvailability": { "availableFrom": "2022-11-17", "availableUntil": null },
+      "rateDetails": [
+        { "aerRate": 0.0177, "grossRate": 0.0175, "startDate": "2022-11-17", "endDate": "2023-05-16", "announcedAt": "2022-11-17T00:00:00Z" },
+        { "aerRate": 0.0305, "grossRate": 0.03, "startDate": "2023-05-17", "endDate": "2023-06-05", "announcedAt": "2023-05-17T00:00:00Z" },
+        { "aerRate": 0.032, "grossRate": 0.0315, "startDate": "2023-06-06", "endDate": null, "announcedAt": "2023-06-05T00:00:00Z" }
+      ],
+      "productStatus": "ACTIVE",
+      "allowsDeposits": true,
+      "taxWrappers": [],
+      "recordVersion": "7"
+    },
+    {
+      "productId": "5d2e8f14-6a3b-4c7d-9e01-b2c3d4e5f607",
+      "name": "120 Day Notice Example",
+      "bank": { "bankName": "Example Building Society", "colorHexCode": null, "logoUrl": "https://assets.example.com/bank-logos/example-bs.png" },
+      "productType": "NOTICE",
+      "exoticType": "NONE",
+      "currency": "GBP",
+      "startDate": null,
+      "accountHolderTypes": ["INDIVIDUAL"],
+      "guaranteeScheme": "FSCS",
+      "depositRequirement": { "min": 1000, "max": 250000 },
+      "interestFeature": { "accrualPeriod": "DAILY", "payoutPeriod": "MONTHLY", "cutOffTime": "17:00:00" },
+      "periodFeature": { "noticePeriod": 120, "termPeriod": null, "coolOffPeriod": "P14D", "topUpWindowDays": null },
+      "productLiterature": { "infoUrl": "https://assets.example.com/product-documents/notice-120.pdf", "tandcUrl": "https://assets.example.com/tandc/notice-120.pdf", "brochureUrl": "https://assets.example.com/summary-boxes/notice-120.pdf" },
+      "productAvailability": { "availableFrom": "2024-03-01", "availableUntil": null },
+      "rateDetails": [
+        { "aerRate": 0.045, "grossRate": 0.044, "startDate": "2024-03-01", "endDate": null, "announcedAt": "2024-02-28T00:00:00Z" }
+      ],
+      "productStatus": "ACTIVE",
+      "allowsDeposits": true,
+      "taxWrappers": ["ISA"],
+      "recordVersion": "2"
+    },
+    {
+      "productId": "9f8e7d6c-5b4a-4321-8fed-cba987654321",
+      "name": "2 Year Fixed Term Example",
+      "bank": { "bankName": "Example Bank International", "colorHexCode": "#003366", "logoUrl": "https://assets.example.com/bank-logos/example-bank-international.png" },
+      "productType": "TERM",
+      "exoticType": "NONE",
+      "currency": "GBP",
+      "startDate": null,
+      "accountHolderTypes": ["INDIVIDUAL", "JOINT"],
+      "guaranteeScheme": "FSCS",
+      "depositRequirement": { "min": 10000, "max": 1000000 },
+      "interestFeature": { "accrualPeriod": "DAILY", "payoutPeriod": "ANNUALLY", "cutOffTime": "23:45:00" },
+      "periodFeature": { "noticePeriod": null, "termPeriod": 24, "coolOffPeriod": "P14D", "topUpWindowDays": null },
+      "productLiterature": { "infoUrl": "https://assets.example.com/product-documents/term-24.pdf", "tandcUrl": null, "brochureUrl": "https://assets.example.com/summary-boxes/term-24.pdf" },
+      "productAvailability": { "availableFrom": "2025-01-06", "availableUntil": null },
+      "rateDetails": [
+        { "aerRate": 0.0461, "grossRate": 0.0452, "startDate": "2025-01-06", "endDate": null, "announcedAt": "2025-01-06T00:00:00Z" }
+      ],
+      "productStatus": "ACTIVE",
+      "allowsDeposits": false,
+      "taxWrappers": [],
+      "recordVersion": "1"
+    }
+  ],
+  "totalSize": 3
+}

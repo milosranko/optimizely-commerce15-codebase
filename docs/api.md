@@ -108,6 +108,66 @@ Currently: **No authentication** on custom API endpoints (`.RequireAuthorization
 
 **Notes:** No CORS is applied by design — the endpoint is same-origin, returns no sensitive data, and CORS does not block non-browser clients (handled by validation + rate limiting). See ADR-007.
 
+## Optimizely Graph — Financial Products (ADR-009, ADR-010)
+
+External savings/term-deposit products in their own Graph content source (`fin`, language `en`). Not CMS content. Queried directly from Optimizely Graph, not through `/api`.
+
+Who writes them:
+- **Cloud Graph:** the Azure Function `financialProductsImport` (`functions/financial-products-import/`), which runs daily at 02:00 UTC.
+- **Local Graph emulator:** the **Financial Products Import** scheduled job.
+
+Both produce the same documents. Each run fully replaces the source, so results are briefly empty during a run.
+
+**Endpoint:** `POST {Optimizely:ContentGraph:GatewayAddress}/content/v2?auth={SingleKey}` with `{ "query": "...", "variables": { } }`
+- Local: `http://127.0.0.1:8082` (LDA Local Graph emulator); cloud: `https://cg.optimizely.com`
+- The SingleKey is public/read-only; documents are readable by Everyone. Never use AppKey/Secret in a browser.
+
+**Schema** (type and field names are the contract: renaming a C# model class or property breaks consumers):
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `ProductId` | String | Lowercase dashed GUID; also the document id |
+| `Name` | String | Full-text searchable |
+| `ProductType`, `Currency`, `ProductStatus` | String | Upper-case codes (`TERM`, `NOTICE`, `GBP`, `ACTIVE`, …); facetable |
+| `Bank { BankName LogoUrl }` | FinancialBank | `BankName` searchable; `LogoUrl` absolute http(s) or null |
+| `DepositRequirement { Min Max }` | FinancialDepositRequirement | Float, ≥ 0 |
+| `PeriodFeature { NoticePeriod TermPeriod }` | FinancialPeriodFeature | Int, ≥ 0 (as delivered by the feed) |
+| `ProductAvailability { AvailableFrom AvailableUntil }` | FinancialAvailability | DateTime, UTC ISO 8601 |
+| `RateDetails { AerRate GrossRate StartDate EndDate }` | [FinancialRate] | Rates are fractions (0.05 = 5 %); dates UTC |
+
+Any field or nested object may be `null` (missing or invalid in the feed). With the SDK writer (`FinancialProducts:Graph:Client = Sdk`, cloud only) nulls arrive as `0` / `0001-01-01T00:00:00Z` and `RateDetails` is untyped JSON — consumers should rely on the default REST writer.
+
+**Examples** (verified against the local Graph, 2026-11-18; the same shape verified on the cloud Graph, 2026-11-19 — note `_metadata` is not queryable on `FinancialProduct`):
+```graphql
+# Active products, alphabetical
+query ActiveProducts($limit: Int) {
+  FinancialProduct(where: { ProductStatus: { eq: "ACTIVE" } }, orderBy: { Name: ASC }, limit: $limit) {
+    total
+    items {
+      ProductId Name ProductType Currency
+      Bank { BankName LogoUrl }
+      DepositRequirement { Min Max }
+      PeriodFeature { NoticePeriod TermPeriod }
+      ProductAvailability { AvailableFrom AvailableUntil }
+      RateDetails { AerRate GrossRate StartDate EndDate }
+    }
+  }
+}
+
+# One product
+query ProductById($id: String) { FinancialProduct(where: { ProductId: { eq: $id } }) { item { ProductId Name } } }
+
+# Filters on nested fields; an array filter matches when any element matches
+{ FinancialProduct(where: { ProductType: { eq: "TERM" }, PeriodFeature: { TermPeriod: { lte: 24 } } }) { total } }
+{ FinancialProduct(where: { RateDetails: { AerRate: { gte: 0.046 } } }) { total } }
+
+# Full-text (Name, Bank.BankName) and facets
+{ FinancialProduct(where: { _fulltext: { match: "notice" } }) { items { Name } } }
+{ FinancialProduct { facets { ProductType { name count } ProductStatus { name count } } } }
+```
+
+**Freshness:** each job run fully replaces the source (purge → schema → index); results are briefly empty during a run. A run with no valid feed products is aborted and leaves Graph unchanged.
+
 ## Optimizely Built-in APIs
 
 ### Content Delivery API (Commented Out)

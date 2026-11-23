@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://commerce-demo.local/schemas/financial-products/mapping.meta.schema.json",
+  "title": "Structure of mapping.json",
+  "type": "object",
+  "required": ["$id", "fields"],
+  "additionalProperties": false,
+  "properties": {
+    "$comment": { "type": "string" },
+    "$id": { "description": "JSONata expression for the Graph document id.", "$ref": "#/$defs/expression" },
+    "fields": { "$ref": "#/$defs/fields" }
+  },
+  "$defs": {
+    "expression": { "type": "string", "minLength": 1 },
+    "fields": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "description": "Graph field: a property name (nested object or list) or a typed name such as Name$$String___searchable.",
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\$\\$[A-Za-z]+(___searchable)?)?$"
+      },
+      "additionalProperties": { "$ref": "#/$defs/node" }
+    },
+    "node": {
+      "oneOf": [
+        { "$ref": "#/$defs/expression" },
+        {
+          "description": "Nested object: null when the $object expression has no value, otherwise its fields are evaluated against it.",
+          "type": "object",
+          "required": ["$object", "fields"],
+          "additionalProperties": false,
+          "properties": { "$object": { "$ref": "#/$defs/expression" }, "fields": { "$ref": "#/$defs/fields" } }
+        },
+        {
+          "description": "List: one item per value of the $each expression (none → empty list).",
+          "type": "object",
+          "required": ["$each", "item"],
+          "additionalProperties": false,
+          "properties": { "$each": { "$ref": "#/$defs/expression" }, "item": { "$ref": "#/$defs/fields" } }
+        }
+      ]
+    }
+  }
+}

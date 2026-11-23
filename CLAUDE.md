@@ -77,11 +77,16 @@ Version: 2.2.0
 
 Active Work:
 - [x] Upgrade to .NET 10 / CMS 13.6 / Commerce 15.5 (2026-11-11, ADR-008)
+- [x] External financial products in Optimizely Graph, own source `fin` (2026-11-18, ADR-009)
 - [ ] Provision Graph / Opti ID / Opal credentials; run CMS 13 schema upgrade on a prod DB copy (see docs/todo.md)
+- [x] Financial Products Import verified on the real Graph: Rest/Cloud, 82 products (2026-11-19, devlog Session 5)
+- [ ] Run the Financial Products Import from Admin → Scheduled Jobs (see docs/todo.md)
+- [x] Financial products cloud import as an Azure Function, `functions/financial-products-import/` (2026-11-20, ADR-010, PLAN Phase 10)
+- [ ] Deploy the Function App to Azure (Key Vault, managed identity) and watch the first scheduled run (see docs/todo.md)
 
 Blocked By: None
 
-Last Session: 2026-11-11 - Upgrade to .NET 10 / CMS 13 / Commerce 15 (see devlog Session 3, ADR-008)
+Last Session: 2026-11-23 - Node 24 deployment package for the Azure Function, docs moved to Node 24 (see devlog Session 7)
 
 ## Critical Conventions
 

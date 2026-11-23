@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://commerce-demo.local/schemas/financial-products/feed.schema.json",
+  "title": "Financial products feed",
+  "description": "Source feed contract (SPEC §13/§14, ADR-010). Types and required fields only: an item that breaks this schema is skipped. Value rules that only clear one field (currency, logo URL, amounts, rates, dates) belong to mapping.json, so a bad value never drops the whole product. Unknown fields are allowed.",
+  "anyOf": [
+    { "$ref": "#/$defs/productList" },
+    {
+      "type": "object",
+      "properties": {
+        "totalSize": { "type": "integer", "minimum": 0 }
+      },
+      "anyOf": [
+        { "required": ["content"], "properties": { "content": { "$ref": "#/$defs/productList" } } },
+        { "required": ["items"], "properties": { "items": { "$ref": "#/$defs/productList" } } },
+        { "required": ["products"], "properties": { "products": { "$ref": "#/$defs/productList" } } },
+        { "required": ["data"], "properties": { "data": { "$ref": "#/$defs/productList" } } }
+      ]
+    }
+  ],
+  "$defs": {
+    "productList": {
+      "type": "array",
+      "description": "Items are validated one by one against #/$defs/product; the list itself only has to be an array."
+    },
+    "nullableString": { "type": ["string", "null"] },
+    "nullableNumber": { "type": ["number", "null"] },
+    "nullableInteger": { "type": ["integer", "null"] },
+    "product": {
+      "type": "object",
+      "required": ["productId", "name"],
+      "properties": {
+        "productId": {
+          "description": "Graph document id. Hyphenated GUID, any case (normalised to lower case by the mapping).",
+          "type": "string",
+          "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+        },
+        "name": {
+          "description": "Must contain a non-blank character. Trimmed and cut to 200 characters by the mapping.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "productType": { "$ref": "#/$defs/nullableString" },
+        "productStatus": { "$ref": "#/$defs/nullableString" },
+        "currency": { "$ref": "#/$defs/nullableString" },
+        "bank": {
+          "type": ["object", "null"],
+          "properties": {
+            "bankName": { "$ref": "#/$defs/nullableString" },
+            "logoUrl": { "$ref": "#/$defs/nullableString" }
+          }
+        },
+        "depositRequirement": {
+          "type": ["object", "null"],
+          "properties": {
+            "min": { "$ref": "#/$defs/nullableNumber" },
+            "max": { "$ref": "#/$defs/nullableNumber" }
+          }
+        },
+        "periodFeature": {
+          "type": ["object", "null"],
+          "properties": {
+            "noticePeriod": { "$ref": "#/$defs/nullableInteger" },
+            "termPeriod": { "$ref": "#/$defs/nullableInteger" }
+          }
+        },
+        "productAvailability": {
+          "type": ["object", "null"],
+          "properties": {
+            "availableFrom": { "$ref": "#/$defs/nullableString" },
+            "availableUntil": { "$ref": "#/$defs/nullableString" }
+          }
+        },
+        "rateDetails": {
+          "description": "Null entries are ignored by the mapping; at most 100 rates are kept.",
+          "type": ["array", "null"],
+          "items": {
+            "type": ["object", "null"],
+            "properties": {
+              "aerRate": { "$ref": "#/$defs/nullableNumber" },
+              "grossRate": { "$ref": "#/$defs/nullableNumber" },
+              "startDate": { "$ref": "#/$defs/nullableString" },
+              "endDate": { "$ref": "#/$defs/nullableString" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
