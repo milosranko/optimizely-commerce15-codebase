@@ -99,8 +99,29 @@ empty: the run logs "skipped" and touches nothing.
 
 ## Operations
 
-- **Run now**: portal → Function → *Test/Run*, or `POST https://<app>.azurewebsites.net/admin/functions/financialProductsImport`
-  with header `x-functions-key: <master key>` and body `{}`.
+- **Run now**: portal → Function → *Test/Run*, or through Azure Resource Manager (uses your Azure sign-in):
+  `az rest --method post --url "https://management.azure.com/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Web/sites/<app>/hostruntime/admin/functions/financialProductsImport?api-version=2022-03-01" --body "{}"`.
+  The direct admin endpoint with `x-functions-key: <master key>` can return 403 on App Service plans.
+- **Run history**: every invocation is one `requests` row (timestamp, success, duration), and its log lines share
+  that row's `operation_Id`. This lists each run with its status (Succeeded / Failed / Skipped):
+  ```kusto
+  let lines = traces
+    | where operation_Name == "financialProductsImport"
+    | summarize runId   = take_anyif(extract(@"runId=(\w+)", 1, message), message has "runId="),
+                summary = take_anyif(message, message startswith "Imported "),
+                skipped = countif(message has "skipped: not configured"),
+                error   = take_anyif(message, severityLevel >= 3)
+      by operation_Id;
+  requests
+  | where name == "financialProductsImport"
+  | join kind=leftouter lines on operation_Id
+  | extend status = case(success == false, "Failed", skipped > 0, "Skipped", "Succeeded")
+  | project timestamp, status, durationS = round(duration / 1000, 1), runId, summary, error
+  | order by timestamp desc
+  ```
+  **Sampling must stay off**, or whole runs go missing (sampling keeps or drops an invocation's rows together):
+  `host.json` has `samplingSettings.isEnabled: false`, and the Application Insights resource's ingestion sampling
+  (*Usage and estimated costs → Data sampling*) must be 100%.
 - **Logs**: Application Insights `traces`, filtered by the run id in the summary
   (`traces | where message has "runId=<id>"`). Failed invocations appear in `exceptions` / `requests` (success = false).
 - **Alert**: on failed invocations of `financialProductsImport`. A skipped run (not configured) is a warning, not a failure.

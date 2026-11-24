@@ -589,10 +589,23 @@ Analyzed the cookies consent feature end-to-end and implemented a prioritized im
 - **Open (need approval, not in PLAN):** a longer timeout for the Graph purge; stop sampling traces in `host.json`; README deployment section to match the Basic plan, the Key Vault naming and the ARM invocation.
 - **Next:** check the 02:00 UTC run on 2026-11-24 (expect 82 products) in the function log file; set up an alert on failed invocations.
 
+## Session 8 — 2026-11-24: First scheduled run, run logging
+
+- **First scheduled run in Azure (02:00 UTC): Succeeded**, 32.9 s (Application Insights invocation metrics: Count 1, Successes 1). Graph afterwards: `FinancialProduct` 82 (TERM 61, INSTANT 12, NOTICE 9), CMS `_Content` 6 unchanged.
+  - The app moved to a new worker (`lw1sdlwk000AQA`) at about 04:53 UTC; the host then logged one `409 LeaseIdMismatchWithLeaseOperation` (host lock handover, not the import). The timer rescheduled normally.
+- **Bug: runs were not recorded in Application Insights.** In 3 days there were no `requests` rows and none of the runs' trace lines; only host metrics.
+  - Cause: **ingestion sampling at 25%** on `mdrsolutions-application-insights` (every stored trace had `itemCount = 4`). Sampling keeps or drops an invocation's rows together, so whole runs went missing. `host.json` also had adaptive sampling on for traces.
+  - The resource receives only this Function App and its availability tests (about 760 traces/week before sampling), so sampling off costs little.
+  - Fix: ingestion sampling set to **100%** (Azure, done); `host.json` `samplingSettings.isEnabled: false`; README Operations gets a **run history** query (`requests` joined with the run's traces by `operation_Id` → timestamp, Succeeded/Failed/Skipped, duration, runId, summary, error; validated against the live resource) and the ARM way to trigger a run.
+  - Checks: typecheck and lint 0 errors, `npm test` 260/260. New package `artifacts/financial-products-import-0.1.0-20261124.zip`, SHA-256 `a3587975e432fd322456c0835a47208fe0d8b40070cfc527fd227583174b72c2` (runtime-only `package.json`, `host.json` with sampling off).
+- **Deployed and verified (08:33 UTC):** the running package (`data/SitePackages/20261124083351.zip`) has the same 700 files as the built zip; the platform re-stored it uncompressed and added Oryx markers (a remote build ran and was harmless with the runtime-only `package.json`). Running `host.json`: sampling off.
+- **Verification run (08:36 UTC, runId `4b9160191fae`, ARM trigger): Succeeded**, 28.3 s, "Imported 82 financial products …". It appears in the run history query with timestamp and status. Telemetry is unsampled: 1 `requests` row + 13 traces, each `itemCount = 1`. Graph: 82 products (61/12/9), `_Content` 6.
+- **Next:** the 02:00 UTC run on 2026-11-25 should appear in the run history query on its own; add an alert on failed invocations.
+
 ---
 
 ## Quick Status
-Last Session: 2026-11-23
+Last Session: 2026-11-24
 Current Phase: Active Development (v2.2.0)
 Overall Progress: Platform upgraded to .NET 10 / CMS 13.6 / Commerce 15.5 (Session 3); cookies consent hardened (P0–P4); external financial products in Optimizely Graph (Session 4, ADR-009); real Graph + real feed (Session 5); cloud import as an Azure Function (Session 6, ADR-010; deployed to Azure on Node 24 and first cloud run succeeded, Session 7)
 Active Blockers: None
