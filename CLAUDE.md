@@ -83,10 +83,12 @@ Active Work:
 - [ ] Run the Financial Products Import from Admin → Scheduled Jobs (see docs/todo.md)
 - [x] Financial products cloud import as an Azure Function, `functions/financial-products-import/` (2026-11-20, ADR-010, PLAN Phase 10)
 - [ ] Deploy the Function App to Azure (Key Vault, managed identity) and watch the first scheduled run (see docs/todo.md)
+- [x] Local Opti ID mock, now in its own repository `optimizely-optiid-mock` (2026-12-09, ADR-011, PLAN Phase 11)
+- [ ] Browser check of Opti ID User Synchronization against the mock, with Graph up (see docs/todo.md)
 
 Blocked By: None
 
-Last Session: 2026-11-23 - Node 24 deployment package for the Azure Function, docs moved to Node 24 (see devlog Session 7)
+Last Session: 2026-12-11 - Opti ID mock moved out to its own repository, `optimizely-optiid-mock` (see devlog Session 10)
 
 ## Critical Conventions
 

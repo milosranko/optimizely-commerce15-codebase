@@ -7,6 +7,19 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
+    },
+    "Optimizely.Commerce.Demo (Opti ID mock)": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "ui/cms",
+      "applicationUrl": "https://localhost:5000/",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "EPiServer__Cms__OptimizelyIdentity__Authority": "https://localhost:5100/oauth2/default",
+        "EPiServer__Cms__OptimizelyIdentity__InstanceId": "cms-local",
+        "EPiServer__Cms__OptimizelyIdentity__ClientId": "commerce-demo-local",
+        "EPiServer__Cms__OptimizelyIdentity__ClientSecret": "local-mock-not-a-secret"
+      }
     }
   }
 }

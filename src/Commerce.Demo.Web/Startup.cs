@@ -37,6 +37,7 @@ using EPiServer.Commerce.Visistor;
 using EPiServer.DependencyInjection;
 using EPiServer.Framework.Web.Resources;
 using EPiServer.Scheduler;
+using EPiServer.Shell;
 using EPiServer.Web;
 using EPiServer.Web.Routing;
 using Geta.NotFoundHandler.Infrastructure.Configuration;
@@ -72,6 +73,10 @@ public class Startup
     private readonly IConfiguration _configuration;
     private bool _contentGraphEnabled;
     private bool _optimizelyIdentityEnabled;
+    private string? _optimizelyIdentityAuthority;
+
+    /// <summary>The section EPiServer.OptimizelyIdentity binds itself (ADR-011).</summary>
+    private const string OptimizelyIdentitySection = "EPiServer:Cms:OptimizelyIdentity";
 
     public Startup(IWebHostEnvironment webHostingEnvironment, IConfiguration configuration)
     {
@@ -152,19 +157,36 @@ public class Startup
         }
 
         // Opti ID for the back office only (useAsDefault: false keeps ASP.NET Identity for the rest of the
-        // site). Needs EPiServer:OptimizelyIdentity:InstanceId / ClientId / ClientSecret and the local site on
-        // https://localhost:5000 (Opti ID's registered local redirect URI).
-        _optimizelyIdentityEnabled = IsConfigured("EPiServer:OptimizelyIdentity:InstanceId")
-            && IsConfigured("EPiServer:OptimizelyIdentity:ClientId")
-            && IsConfigured("EPiServer:OptimizelyIdentity:ClientSecret");
+        // site). Settings live in EPiServer:Cms:OptimizelyIdentity, the section the package binds itself
+        // (decompiled 13.6.0, ADR-011); on DXP the Turnstile* App Settings override them. Registered only when
+        // InstanceId, ClientId and ClientSecret are all set: with Opti ID registered, missing or invalid settings
+        // make every back-office request fail. The local site must run on https://localhost:5000 (Opti ID's
+        // registered local redirect URI).
+        _optimizelyIdentityEnabled = IsConfigured(OptimizelyIdentitySection + ":InstanceId", "TurnstileEnvironmentInstanceId")
+            && IsConfigured(OptimizelyIdentitySection + ":ClientId", "TurnstileOktaClientId")
+            && IsConfigured(OptimizelyIdentitySection + ":ClientSecret", "TurnstileOktaClientSecret");
         if (_optimizelyIdentityEnabled)
         {
-            // Bound explicitly: the options are not picked up from EPiServer:OptimizelyIdentity on their own
-            // (verified: ClientId/InstanceId stayed empty). With Opti ID registered, invalid settings make
-            // every request fail, so only real credentials should be configured.
-            services.AddOptimizelyIdentity(
-                useAsDefault: false,
-                o => _configuration.GetSection("EPiServer:OptimizelyIdentity").Bind(o));
+            // The local Opti ID mock (repository optimizely-optiid-mock, ADR-011) is selected through Authority
+            // by the "Opti ID mock" launch profile. A localhost authority must never reach a deployed site.
+            _optimizelyIdentityAuthority = _configuration[OptimizelyIdentitySection + ":Authority"];
+            if (IsLocalAuthority(_optimizelyIdentityAuthority) && !_webHostingEnvironment.IsDevelopment())
+            {
+                throw new InvalidOperationException(
+                    "Opti ID Authority points to localhost outside Development. The local Opti ID mock is for development only.");
+            }
+
+            services.AddOptimizelyIdentity(useAsDefault: false);
+
+            if (IsLocalAuthority(_optimizelyIdentityAuthority))
+            {
+                // Mock only (Development, guarded above): use the standard CMS header. Opti ID turns on Optimizely's
+                // common header (<opti-common-header> from common.optimizely.com), which sends the access token to
+                // Optimizely's own login and identity services. They reject mock tokens, so the header never signals
+                // ready, and the CMS/Commerce product dropdown, which waits for that signal, never appears.
+                // PostConfigure runs after the package's ConfigureGlobalHeader.
+                services.PostConfigure<GlobalHeaderOptions>(o => o.UseCommonComponent = false);
+            }
         }
 
         #endregion
@@ -383,13 +405,20 @@ public class Startup
 
     private bool IsConfigured(string key) => !string.IsNullOrWhiteSpace(_configuration[key]);
 
+    private bool IsConfigured(string key, string dxpOverrideKey) => IsConfigured(key) || IsConfigured(dxpOverrideKey);
+
+    private static bool IsLocalAuthority(string? authority) =>
+        Uri.TryCreate(authority, UriKind.Absolute, out var uri) && uri.IsLoopback;
+
     public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
     {
         // Feature status only — never log the credential values themselves.
         app.ApplicationServices.GetRequiredService<ILogger<Startup>>().LogInformation(
             "Optional CMS 13 features: Content Graph {ContentGraph}, Opti ID {OptimizelyIdentity}",
             _contentGraphEnabled ? "enabled" : "disabled (no keys configured)",
-            _optimizelyIdentityEnabled ? "enabled" : "disabled (no credentials configured)");
+            !_optimizelyIdentityEnabled ? "disabled (no credentials configured)"
+                : IsLocalAuthority(_optimizelyIdentityAuthority) ? "enabled (authority: local Opti ID mock; standard CMS header)"
+                : "enabled");
 
         if (env.IsDevelopment())
         {

@@ -306,6 +306,49 @@ The Function App runs on **Node 24** instead of Node 22. No code or dependency c
 
 ---
 
+## ADR-011: Local Opti ID Mock as a Standalone Fake Identity Provider
+Date: 2026-12-09
+Status: Accepted
+
+### Context
+Opti ID credentials are not provisioned yet, so back-office login, role mapping and user sync can't be tested locally. Decompiling `EPiServer.OptimizelyIdentity` 13.6.0 showed that everything the package does goes over HTTP:
+
+- **Sign-in** is OIDC against `OptimizelyIdentityOptions.Authority`: discovery, authorize, token, userinfo and JWKS.
+- **Roles.** After the token is validated, the package reads the `instance_permissions` claim from the access token. The claim holds an absolute URL of the form `https://{host}/api/users/{userId}/instancepermissions`. The package GETs that URL and adds the roles of the item whose `InstanceId` matches as `role` claims. A `Super Admin` role on an `Admin Center` item in the same organization adds `epi:usersync_admin`.
+- **User sync** calls `{host}/api/usergroups` and `{host}/api/users`.
+
+`Authority` is a public option. Two smaller findings:
+- The package binds `EPiServer:Cms:OptimizelyIdentity`, **not** `EPiServer:OptimizelyIdentity`. Session 2 had worked around this with an explicit bind of the wrong section; since 2026-12-09 the settings live in the package's own section and Startup no longer binds anything.
+- `BindDxpConfig` overrides InstanceId, ClientId and ClientSecret from the DXP keys `TurnstileEnvironmentInstanceId`, `TurnstileOktaClientId` and `TurnstileOktaClientSecret`.
+
+### Decision
+A standalone ASP.NET Core minimal API, `Commerce.Demo.OptiIdMock` (`https://localhost:5100`), serves those endpoints from one JSON data file with a JSON Schema. Login is a user-picker page. The web project points `Authority`, `InstanceId`, `ClientId` and `ClientSecret` at it from a separate launch profile, and the Opti ID package runs unchanged. Startup refuses a `localhost` authority outside Development.
+
+### Options Considered
+1. **Standalone .NET fake IdP (chosen):**
+   - One data file with a schema.
+   - Same toolchain, and it can be tested with `WebApplicationFactory`.
+   - No Docker needed.
+2. **In-process endpoints in Commerce.Demo.Web:** rejected. The mock code would ship in the deployed assembly.
+3. **Docker: `oidc-server-mock` + WireMock:** rejected. Users and groups/permissions would be split across two configs, and HTTP metadata would need a Development-only `RequireHttpsMetadata = false` in the web project.
+4. **Keycloak:** rejected. Too heavy, and it still needs a separate fake User Management API.
+5. **Replace the `oid` scheme with a fake authentication handler:** rejected. It would skip the package's own permission, refresh and sync logic, which is exactly what needs testing.
+
+### Consequences
+- One more project. It is not deployed and has no Optimizely dependency.
+  - **2026-12-11:** moved out of `Commerce.Demo.slnx` into its own repository, [optimizely-optiid-mock](https://github.com/milosranko/optimizely-optiid-mock) (solution `src/OptiIdMock.slnx`, with its own test project `Commerce.Demo.OptiIdMock.Tests`). The site's build and tests no longer depend on it. Its contract tests reference `EPiServer.OptimizelyIdentity` directly (it used to arrive through Business → Core), so keep that version in step with Core. Tests of the site's own Opti ID wiring stay in `Commerce.Demo.Tests/OptiId`.
+- The mock follows the API shapes in the 13.6.0 package. A package upgrade that changes the endpoints or the JSON shapes needs the mock updated, so check the decompiled package again on upgrade.
+- The mock's RSA signing key is kept in the gitignored `App_Data/signing-key.pem` and reused across restarts. A new key per start broke sign-in for up to 5 minutes, because the site caches the JWKS (found in C4).
+  - Codes and refresh tokens are kept in memory. After a mock restart, the next refresh fails and the package signs the user out cleanly.
+- **Header (2026-12-09, C5):** Opti ID turns on Optimizely's common header (`GlobalHeaderOptions.UseCommonComponent`, `<opti-common-header>` from `common.optimizely.com`).
+  - That component calls Optimizely's own login and identity services with the access token, and trusts only Optimizely issuers, so it can't work against the mock.
+  - In `navigation-optiid.tsx`, the CMS ⇄ Commerce `ProductDropdown` renders only after the component's `@opti-common-header:ready` event, so under the mock the dropdown never appeared.
+  - With a loopback authority (Development only), Startup now `PostConfigure`s `UseCommonComponent = false`, and the standard CMS header draws the dropdown straight away.
+  - Locally we lose Optimizely's own top bar (product switcher and profile). Real Opti ID environments are unchanged.
+- The CMS UI needs Graph: with Graph disabled, `Optimizely.Graph.Cms.MenuProvider` can't be resolved and every `/ui` page returns 500. This affects every sign-in method, and is a separate issue from the mock.
+
+---
+
 ## Quick Reference
 
 | ADR | Title | Status | Date |
@@ -320,3 +363,4 @@ The Function App runs on **Node 24** instead of Node 22. No code or dependency c
 | 008 | Platform Upgrade to .NET 10 / CMS 13 / Commerce 15 | Accepted | 2026-11-11 |
 | 009 | External Financial Products as a Custom Optimizely Graph Source | Accepted | 2026-11-18 |
 | 010 | Financial Products Cloud Import as a TypeScript Azure Function | Accepted | 2026-11-20 |
+| 011 | Local Opti ID Mock as a Standalone Fake Identity Provider | Accepted | 2026-12-09 |

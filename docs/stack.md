@@ -106,6 +106,16 @@ Removed in the upgrade (no CMS 13 build): EPiServer.Find.Cms, EPiServer.Find.Com
 
 `ajv-formats` is not used; the schemas use patterns instead of formats.
 
+## Local Opti ID Mock (ADR-011)
+
+`Commerce.Demo.OptiIdMock` is an ASP.NET Core minimal API (`https://localhost:5100`) in its own repository, [optimizely-optiid-mock](https://github.com/milosranko/optimizely-optiid-mock), with its tests. It is local only: it is never deployed and has no Optimizely packages. Only its tests reference one, `EPiServer.OptimizelyIdentity`, to read responses into the package's own DTOs; its `nuget.config` lists nuget.org and the Optimizely feed. Its data file is `optiid-mock.json`, validated against `optiid-mock.schema.json`. Set `OptiIdMock:DataFile` to use another file. Its signing key is kept in `App_Data/signing-key.pem` (gitignored; set `OptiIdMock:SigningKeyFile` to move it). The site uses the mock through the launch profile "Optimizely.Commerce.Demo (Opti ID mock)"; see the project README.
+
+| Package | Version | Purpose |
+|---------|---------|---------|
+| JsonSchema.Net | 9.7.1 | JSON Schema 2020-12 validation of the mock data file (format validation on; a separate schema registry for each load) |
+| Microsoft.IdentityModel.JsonWebTokens | 8.25.0 | Signs and validates the mock's RS256 tokens; publishes the JWKS |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.14 | (Tests) Runs the mock in memory with `WebApplicationFactory<Program>` |
+
 ## NuGet Feeds
 
 Defined in `src\nuget.config`:
@@ -151,7 +161,11 @@ npm run dev
 - **Database:** `EPiServerDB` connection string
 - **Azure Blobs:** `EPiServerAzureBlobs` connection string (non-dev)
 - **Content Graph:** `Optimizely:ContentGraph:AppKey` / `Secret` (Base64) / `SingleKey` — user-secrets locally, DXP App Settings in cloud
-- **Opti ID:** `EPiServer:OptimizelyIdentity:InstanceId` / `ClientId` / `ClientSecret`; local site must run on https://localhost:5000
+- **Opti ID:** `EPiServer:Cms:OptimizelyIdentity:InstanceId` / `ClientId` / `ClientSecret`, plus optional `Authority`, `IdentityProviderId`, `AccessDeniedPath` and `AdditionalPaths`.
+  - This is the section the package binds itself; Startup does no binding of its own.
+  - On DXP, the App Settings `TurnstileEnvironmentInstanceId`, `TurnstileOktaClientId` and `TurnstileOktaClientSecret` override these, and Startup counts them as configured.
+  - `EPiServer:OptimizelyIdentity` (no `Cms`) is **not read**.
+  - The local site must run on https://localhost:5000. To use the local mock instead of real credentials, see ADR-011.
 - **Opal:** `EPiServer:OpalChat:InstanceId` (needs Opal entitlement)
 - **PayPal:** Client ID/Secret via PayPalOptions
 - **SendGrid/SMTP:** Email provider configuration

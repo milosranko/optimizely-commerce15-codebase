@@ -285,6 +285,29 @@ Detailed requirements: SPEC §14. Project: `functions/financial-products-import/
 
 ---
 
+## Phase 11: Local Opti ID Mock (COMPLETE — browser check of User Synchronization pending, ADR-011)
+
+Requirements: SPEC §15. Project: `Commerce.Demo.OptiIdMock`, now in the separate repository `optimizely-optiid-mock` (ASP.NET Core minimal API, no Optimizely packages, never deployed). Each component follows the Build ↔ Guide cycle.
+
+- [x] **C0** (2026-12-09) Foundation: SPEC §15, this phase, ADR-011 (findings from the decompiled `EPiServer.OptimizelyIdentity` 13.6.0)
+- [x] **C1** (2026-12-09) Project skeleton, data model, `optiid-mock.schema.json`, loader with validation, sample `optiid-mock.json`, tests
+- [x] **C2** (2026-12-09) OIDC endpoints (discovery, JWKS, authorize with the user picker, token with code + PKCE and refresh, userinfo, logout), tests
+- [x] **C3** (2026-12-09) User Management API (`api/users/{id}/instancepermissions`, `api/usergroups`, `api/users`), tests
+- [x] **C4** (2026-12-09) Web wiring and docs:
+  - The "Opti ID mock" launch profile.
+  - In Startup: a guard against a localhost authority outside Development, a log line, and a corrected comment.
+  - Docs: stack, architecture, devlog, todo, README.
+- [x] **C5** (2026-12-09) Standard CMS header under the mock:
+  - The CMS ⇄ Commerce dropdown was missing because Optimizely's common header can't authenticate against the mock.
+  - Startup sets `UseCommonComponent = false` for a loopback authority.
+  - Test that pins the option order; docs.
+- [x] **C6** (2026-12-09) Opti ID settings in `EPiServer:Cms:OptimizelyIdentity`:
+  - The user moved the appsettings placeholders there. Startup now reads that section, drops its explicit bind, and also counts the DXP `Turnstile*` keys as configured.
+  - The launch profile variables moved to the same section.
+  - Binding tests run against the real package.
+
+---
+
 ## Forward Plan — Remaining Work
 
 ### Priority 1: Wire Up E-Commerce Flow

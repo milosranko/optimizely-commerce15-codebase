@@ -8,6 +8,15 @@ Goal: Establish F3 documentation, address architectural concerns, continue featu
 Target: [TODO: Define target date]
 
 ## In Progress
+- [ ] **Local Opti ID mock** (SPEC §15, PLAN Phase 11, ADR-011)
+  - C0 ✅ (2026-12-09): findings and docs
+  - C1 ✅ (2026-12-09): project, data model, schema, loader, sample data; 18 tests
+  - C2 ✅ (2026-12-09): OIDC endpoints, user picker, tokens; 17 tests
+  - C3 ✅ (2026-12-09): User Management API; 13 contract tests against the package's own DTOs
+  - C4 ✅ (2026-12-09): launch profile, Startup guard and log, signing key kept across restarts (bug found in the E2E run), docs; 133 tests; E2E sign-in, roles, refresh and logout verified
+  - C5 ✅ (2026-12-09): standard CMS header under the mock, so the CMS ⇄ Commerce dropdown shows; 2 tests. **Needs a site restart and a browser check.**
+  - C6 ✅ (2026-12-09): Opti ID settings moved to `EPiServer:Cms:OptimizelyIdentity`; Startup and launch profile aligned; 3 binding tests
+  - [ ] Browser check with Graph up: Admin → User Synchronization as the super admin, then confirm the users and roles in Set Access Rights (`/ui` returns 500 while Graph is disabled)
 - [ ] **Deploy the financial products Azure Function** `priority: high`
   - Provision a Function App (Flex Consumption, Linux, Node 24) + Key Vault + managed identity; App Settings per `functions/financial-products-import/README.md`
   - Publish with the prebuilt `--no-build` steps; run it manually once and check App Insights; add an alert on failed invocations
@@ -37,7 +46,7 @@ Target: [TODO: Define target date]
   - Real cloud Graph keys are now inline (2026-11-19); move them to user-secrets before any commit of that file
   - ✅ 2026-11-20: the file is gitignored. The emulator keys are in user-secrets; the cloud keys moved to the Function's gitignored `local.settings.json` (C1)
 - [ ] **Provision Optimizely Graph and Opti ID credentials** `priority: high`
-  - Graph: `Optimizely:ContentGraph:AppKey`/`Secret`/`SingleKey`; Opti ID: `EPiServer:OptimizelyIdentity:*`; Opal: `EPiServer:OpalChat:InstanceId`
+  - Graph: `Optimizely:ContentGraph:AppKey`/`Secret`/`SingleKey`; Opti ID: `EPiServer:Cms:OptimizelyIdentity:*` (or the DXP `Turnstile*` App Settings); Opal: `EPiServer:OpalChat:InstanceId`
   - user-secrets locally, DXP App Settings per environment; then run the Graph sync job and verify Opti ID role mapping (`MappedRoles`)
   - Invalid Graph keys stop the site from starting once Graph is enabled
 - [ ] **Run the CMS 13 schema upgrade on a production DB copy** `priority: high`
@@ -104,6 +113,7 @@ Target: [TODO: Define target date]
 - None currently
 
 ## Completed (Recent)
+- [x] Opti ID mock moved out to its own repository, `optimizely-optiid-mock`, with its own test project (ADR-011 note; see devlog Session 10) - 2026-12-11
 - [x] Upgrade to .NET 10 / Optimizely CMS 13.6 / Commerce 15.5 (Phases 0–8, ADR-008; see devlog Session 3) - 2026-11-11
 - [x] Cookies consent P0 — last-category enforcement bug + Secure/SameSite cookie - 2026-05-30
 - [x] Cookies consent P1 — GDPR correctness (symmetric expiry, configured expiry, policy-version re-prompt, withdraw trigger, essential integrity) - 2026-05-30

@@ -132,6 +132,16 @@ Commerce.Demo.Tests (MSTest v3 — references Business only)
 **Dependencies:** `@azure/functions`, `ajv`, `jsonata` (no .NET or Optimizely packages); tests: vitest
 **Location:** `functions/financial-products-import/` (README covers settings, deployment and operations)
 
+### Commerce.Demo.OptiIdMock (local only, never deployed)
+**Purpose:** A fake Opti ID server, so the real `AddOptimizelyIdentity()` can run locally (ADR-011)
+**Responsibilities:**
+- Data: `optiid-mock.json` + `optiid-mock.schema.json`, loaded and validated at startup (`Data/`)
+- OIDC: discovery, JWKS, authorize (user picker), token (code + PKCE, rotating refresh), userinfo, logout (`Oidc/`)
+- User Management API: `api/users/{id}/instancepermissions`, `api/usergroups`, `api/users` (`Api/`)
+
+**Dependencies:** `JsonSchema.Net`, `Microsoft.IdentityModel.JsonWebTokens` (no Optimizely packages; nothing in this repository references it)
+**Location:** separate repository [optimizely-optiid-mock](https://github.com/milosranko/optimizely-optiid-mock) (solution `src/OptiIdMock.slnx` with `Commerce.Demo.OptiIdMock` and `Commerce.Demo.OptiIdMock.Tests`; its README explains how to run it). The tests that pin the site's own Opti ID wiring stay in `Commerce.Demo.Tests/OptiId`.
+
 ### Commerce.Demo.Tests
 **Purpose:** Unit tests
 **Responsibilities:**
@@ -224,6 +234,14 @@ Admin → Scheduled Jobs → FinancialProductsImportJob (disabled by default; sk
 - **Never** call `DELETE /api/content/v2/data` against the LDA Local Graph emulator: it ignores `id` and deletes all CMS content. The local profile and the SDK writer's loopback guard prevent it.
 - Schema and documents come from one field table (`FinancialProductsGraphSchema`); class and property names are the GraphQL contract.
 
+### Opti ID Sign-in Flow, Local Mock (ADR-011)
+1. A request to `/ui/cms` is challenged with the `oid` scheme and redirected to `{Authority}/v1/authorize` (`response_mode=form_post`, PKCE).
+2. On the mock's user picker, the developer picks a user. The mock posts the code to `/signin-oid`.
+3. The site redeems the code at `/v1/token`, validates the ID token against the JWKS, then calls `/v1/userinfo`.
+4. `HandleInstancePermissions` GETs the `instance_permissions` URL from the access token and adds `role` claims for the configured InstanceId. A Super Admin on Admin Center also gets `epi:usersync_admin`. Without access to the instance, the user goes to `/util/errors/error403`.
+5. The `oid-login` cookie is set, and the user and roles are synchronized into the CMS tables.
+6. The cookie refreshes the tokens through `/v1/token` when less than 60 s remain. Logout goes through `/v1/logout` and back to `/signout-oid`.
+
 ### Frontend Build Flow
 1. Web project pre-build triggers `npm install && npm run build` in Frontend
 2. Vite builds React SPA → `dist/` folder
@@ -247,7 +265,11 @@ Admin → Scheduled Jobs → FinancialProductsImportJob (disabled by default; sk
 
 ## Security Architecture
 
-- **Authentication:** ASP.NET Core Identity (CmsAspNetIdentity<ApplicationUser>)
+- **Authentication:** ASP.NET Core Identity (CmsAspNetIdentity<ApplicationUser>) for the site. Opti ID (`oid`) covers the back office only (`useAsDefault: false`) and is registered only when InstanceId, ClientId and ClientSecret are all set.
+  - The `oid` scheme is used for `/ui/**`, `/util/logout`, the user-sync API, and Edit/Preview mode.
+  - The UI path moves to `/ui`.
+  - Roles come from the `instance_permissions` URL in the access token, and Opti ID roles map to virtual roles: Content Editors → CmsEditors, Content Admins → CmsAdmins, Commerce Admins → CommerceAdmins.
+  - Locally, the "Opti ID mock" launch profile points `Authority` at `Commerce.Demo.OptiIdMock`. A loopback `Authority` outside Development stops startup (ADR-011).
 - **Authorization:** Role-based (e.g., "WebAdmins" for NotFoundHandler)
 - **Security Headers:** Stott.Security.Optimizely
 - **Robots:** Stott.Optimizely.RobotsHandler

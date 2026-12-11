@@ -602,10 +602,150 @@ Analyzed the cookies consent feature end-to-end and implemented a prioritized im
 - **Verification run (08:36 UTC, runId `4b9160191fae`, ARM trigger): Succeeded**, 28.3 s, "Imported 82 financial products …". It appears in the run history query with timestamp and status. Telemetry is unsampled: 1 `requests` row + 13 traces, each `itemCount = 1`. Graph: 82 products (61/12/9), `_Content` 6.
 - **Next:** the 02:00 UTC run on 2026-11-25 should appear in the run history query on its own; add an alert on failed invocations.
 
+## Session 9 — 2026-12-09: Local Opti ID mock — C0 foundation
+
+- **Investigated** `AddOptimizelyIdentity()` (decompiled `EPiServer.OptimizelyIdentity` 13.6.0) and wrote the findings into ADR-011:
+  - The package binds options from `EPiServer:Cms:OptimizelyIdentity`. It never binds `EPiServer:OptimizelyIdentity`, which is why Session 2 needed an explicit bind.
+  - The DXP keys `Turnstile*` override InstanceId, ClientId and ClientSecret.
+  - `Authority` is the seam for pointing the package at another identity server.
+  - Roles come from the `instance_permissions` URL in the access token. User sync uses `api/usergroups` and `api/users`.
+  - The UI moves to `/ui`.
+- **Decision:** a standalone .NET fake identity server (`src/Commerce.Demo.OptiIdMock`) with a single JSON data file and its schema, and a user-picker login. Rejected: Docker (oidc-server-mock + WireMock), Keycloak, in-process endpoints, and a fake auth handler.
+- **Docs:** SPEC §15, PLAN Phase 11 (C0 done), ADR-011.
+- **C1 done: project skeleton, data model, schema and loader**
+  - New project `src/Commerce.Demo.OptiIdMock` (in `Commerce.Demo.slnx`, referenced by the tests):
+    - `Data/MockDirectory.cs`: the data model, plus `GetInstanceAccess`, which unions a user's roles across their groups for each instance.
+    - `Data/MockDirectoryLoader.cs`: validates against the schema first (only the most specific errors, as JSON paths), then checks unique ids and emails and that every group and instance reference exists.
+    - `optiid-mock.schema.json` and the sample `optiid-mock.json`:
+      - The sample has 5 users: editor, content admin, commerce admin, super admin, and one user without access.
+      - It has 5 groups and 2 instances (`cms-local` and `admin-center`).
+    - A `Program.cs` skeleton that logs the loaded counts and exits with code 1 on an invalid file.
+  - Fixed during testing: JsonSchema.Net registers the schema's `$id` in a global registry, so loading a second time threw. Each load now gets its own `SchemaRegistry`.
+  - Existing build issue, not fixed: the post-build step in `Commerce.Demo.Optimizely.Core` uses `$(SolutionDir)`, so building or testing a single project fails whenever Core has to rebuild. Build the solution first, then run `dotnet test --no-build`.
+- Proof:
+  - `dotnet build src\Commerce.Demo.slnx`: 0 errors. The mock project has 0 warnings.
+  - `dotnet test --project …Tests.csproj --no-build`: **100/100** (82 existing and 18 new).
+  - `dotnet run` on the mock with the sample: it logs "5 users, 5 groups, 2 instances" and `GET /` returns 200.
+  - With a broken file it exits with code 1 and names the error path, e.g. `$.users[4].email: Value does not match format "email"`.
+- **C2 done: OIDC endpoints, user picker and tokens**
+  - Files in `Oidc/`:
+    - `OidcEndpoints.cs`: under `/oauth2/default`, the Okta-style paths: discovery, `v1/keys`, `v1/authorize`, `v1/authorize/select`, `v1/token`, `v1/userinfo` and `v1/logout`.
+    - `TokenService.cs`: an RSA key generated at startup; RS256 ID and access tokens.
+    - `GrantStore.cs`: authorization codes are single-use and last 60 s; refresh tokens last 8 h and are replaced on every use.
+    - `AuthorizeRequest.cs`: the authorize parameters, checked again when the picker form is posted.
+    - `LoginPage.cs`: the picker, the form_post page and message pages. Every value is HTML-encoded and each page sets a Content-Security-Policy.
+  - Token contents:
+    - The issuer is built from the request (`{scheme}://{host}/oauth2/default`), so it equals the site's `Authority`.
+    - ID token: `sub` = user id, `preferred_username`/`email`, names, `nonce`, `at_hash`.
+    - Access token: audience `api://optiid-mock`, plus `uid`, `cid`, `scp` and `instance_permissions` = `{base}/api/users/{id}/instancepermissions`.
+  - Security:
+    - The redirect URI must match a registered one exactly. Errors that come before that check are shown as a 400 page instead of being redirected.
+    - PKCE S256 is required. The picker form has antiforgery protection (cookie `optiid-mock-antiforgery`).
+    - Client authentication accepts Basic (as RenewTokens sends it) or credentials in the form body. Secrets and PKCE values are compared in constant time.
+    - Logout follows only a registered `post_logout_redirect_uri` and revokes the user's refresh tokens.
+    - Logs contain user id, client and outcome only; never codes, tokens or secrets.
+  - `response_mode=form_post` is supported because ASP.NET Core's OIDC handler uses it by default.
+- Proof:
+  - Solution build: 0 errors. Tests: **117/117** (17 new in `Tests/OptiIdMock/OidcEndpointsTests.cs`).
+  - The tests validate the ID token the way the site's handler does: issuer, audience and signature from the JWKS.
+  - The `instance_permissions` URL parses the way the package's `InstancePermissionsUrl.Parse` expects.
+  - Running mock: discovery and keys over HTTPS on 5100; the picker returns 200 with the expected CSP.
+- **C3 done: User Management API** (`Api/UserManagementEndpoints.cs`)
+  - `GET api/users/{id}/instancepermissions`:
+    - Returns PascalCase JSON with one item per instance and the user's roles on it combined. The package takes the first item whose instance matches, so one item per group would lose roles.
+    - Each item carries the organization, product name and roles, which the package uses to detect a Super Admin.
+    - A user may read only their own permissions; anything else gets 403.
+  - `GET api/usergroups` (filters `users`, `organizationId`, `instanceIds`, paging) and `GET api/users` (`organizationId`, paging). Both return camelCase JSON.
+  - Listing the organization requires a Super Admin in Admin Center, as user sync does. A user may read their own groups (`users={self}`), because the package does that to find the organization.
+  - Every call needs a valid access token from the mock, so an ID token is rejected.
+  - `size` must be 1–200 and `offset` 0 or more; anything else returns 400.
+  - Responses from another organization are empty.
+- Proof:
+  - Build: 0 errors; the mock project has 0 warnings. Tests: **130/130** (13 new).
+  - The contract tests deserialize the responses into the package's **own internal DTO types**, loaded by reflection: `HandleInstancePermissions+InstancePermissionsCollection`, `UserGroupsResponse` and `UsersResponse`. They read them the way the package does, with `ReadFromJsonAsync` and web defaults.
+  - Mutation check: renaming `Roles` in the response made the contract test fail. The file was restored afterwards.
+- **C4 done: web wiring, end-to-end run, docs**
+  - `Startup.cs`:
+    - The guard throws if the Opti ID `Authority` is a loopback address outside Development. Verified: in Staging the site refuses to start.
+    - The log reads `Opti ID enabled (authority: local Opti ID mock)`.
+    - The binding comment now gives the real reason (the package binds `EPiServer:Cms:OptimizelyIdentity`; the DXP `Turnstile*` keys override it).
+  - `launchSettings.json`: new profile "Optimizely.Commerce.Demo (Opti ID mock)" (env vars; `launchUrl` `ui/cms`). The default profile is unchanged.
+  - **End-to-end run with both processes:**
+    - The real package was driven by curl with a shared cookie jar (`/ui/cms` → mock picker → form_post → `/signin-oid`).
+    - Role mapping was probed with the package's `user-sync/permissions` API (policy `episerver:cmsadmin`). The editor and the commerce admin were denied. The content admin got 200 with `canSync:false`, and the super admin got 200 with **`canSync:true`**. The no-access user was sent to `/util/errors/error403`.
+    - **Refresh:** with tokens of 90 s, the site refreshed through the mock at t=40 s (`via refresh_token`) and the session survived.
+    - **Logout:** site → mock `v1/logout` (1 refresh token revoked) → `/signout-oid` → `/`. The cookie was removed, and the API redirected to login again.
+  - **Bug found and fixed:** the mock generated a new signing key on each start. The site caches the JWKS (re-fetched at most every 5 minutes), so sign-in returned 500 (IDX10503) after every mock restart. The key is now kept in the gitignored `App_Data/signing-key.pem`, created atomically, with the thumbprint as the key id. Regression test added; sign-in right after a mock restart now works.
+  - **Not verified, blocked by something else:** every `/ui` page returns 500 when Graph is disabled (`Optimizely.Graph.Cms.MenuProvider` needs `IGraphPortalAvailabilityChecker`), whatever the sign-in method.
+    - The local Graph emulator was down because Docker Desktop wasn't running. Startup with emulator keys and no emulator fails too.
+    - The E2E run therefore used `Optimizely__ContentGraph__AppKey=` (process env only), so the browser check of Admin → User Synchronization and Set Access Rights is still to do with Graph up. The sync API shapes are covered by the C3 contract tests.
+  - The `optimizely-identity` health check is registered by the package, but the site maps no health endpoint, so it wasn't checked.
+  - Existing issue: building a single project fails when Core must rebuild, because of `$(SolutionDir)` in Core's post-build step. Build the solution first.
+  - Docs: the mock's README (run instructions, data file, endpoints, notes), a pointer in the root README, architecture (component, security, sign-in flow), stack, ADR-011 consequences, SPEC §15 (5 of 6 criteria ticked) and PLAN Phase 11.
+- Proof:
+  - `dotnet build src\Commerce.Demo.slnx`: 0 errors.
+  - `dotnet test --project …Tests.csproj --no-build`: **133/133** (3 new in `TokenServiceTests`).
+  - E2E log lines as listed above. The web and mock processes were stopped afterwards.
+- **C5: CMS ⇄ Commerce dropdown missing under the mock (reported after C4)**
+  - Cause, from the decompiled `EPiServer.Shell.UI` 13.6.0 and the Shell module's `navigation-optiid` source map:
+    - The package's `ConfigureGlobalHeader` sets `GlobalHeaderOptions.UseCommonComponent = true`. `PlatformNavigationTagHelper` then renders `<opti-common-header>` from `common.optimizely.com` and loads `navigation-optiid.bundle.js` instead of the standard navigation bundle.
+    - In that bundle, `<ProductDropdown>` (CMS/Commerce) renders only after `@opti-common-header:ready`.
+  - What the CDN component does (read from `common.optimizely.com/components`):
+    - It fires ready only after loading the user from Optimizely's login service (`.../v1/userinfo`) and the instance permissions from its identity service, using the access token.
+    - Its `validateIssuer` trusts only Optimizely Okta hosts.
+    - Mock tokens are rejected, the errors are caught quietly, ready never fires, and the dropdown never renders. The mock itself is never called by the component.
+  - Ruled out: Stott CSP. There is no CSP settings row in `Optimizely.Cms13.Demo`, no sources and no recorded violations.
+  - Fix in `Startup.cs`: for a loopback `Authority` (Development only, enforced by the C4 guard), `services.PostConfigure<GlobalHeaderOptions>(o => o.UseCommonComponent = false)`. The standard navigation bundle renders `ProductDropdown` without waiting. The startup log now says "standard CMS header".
+  - Tests: `GlobalHeaderOptionsTests` (2), run against the real `AddOptimizelyIdentity()` registration. Opti ID turns the common header on, and a later `PostConfigure` turns it off while the package's `InstanceId` stays.
+  - Docs: the mock's README (header differences), ADR-011 consequence, PLAN C5, todo.
+- Proof:
+  - Tests: **135/135**.
+  - Web project compile: 0 `CS` errors, and the new DLL in `obj` (21:26) contains the change. The copy to `bin` failed because the user's running site (PID 51688, started 20:44) locks `Commerce.Demo.Web.exe`. It was left running on purpose.
+  - Not checked in a browser here: `/ui` needs Graph, which is not running in this session.
+- **C6: Opti ID settings in `EPiServer:Cms:OptimizelyIdentity`**
+  - The user moved the placeholders in `appsettings.json` to `EPiServer:Cms:OptimizelyIdentity`, the section the package binds itself. Startup was aligned to match:
+    - It reads `InstanceId`, `ClientId`, `ClientSecret` and `Authority` from that section, through the `OptimizelyIdentitySection` constant.
+    - Each credential also counts as configured when its DXP App Setting is set (`TurnstileEnvironmentInstanceId`, `TurnstileOktaClientId`, `TurnstileOktaClientSecret`). Before, a DXP-only setup left Opti ID disabled.
+    - The explicit `.Bind(...)` of the old section was removed: `AddOptimizelyIdentity(useAsDefault: false)`.
+  - The launch profile's variables are now `EPiServer__Cms__OptimizelyIdentity__*`.
+  - Checked first, listing key names only and never values: there are no Opti ID or `Turnstile` keys in user-secrets or the environment appsettings, so nothing is left on the old path.
+  - Tests: `OptimizelyIdentityOptionsBindingTests` (3), against the real package:
+    - It binds the `Cms` section without an explicit bind.
+    - It ignores `EPiServer:OptimizelyIdentity`.
+    - The `Turnstile*` keys override the section.
+  - Docs: stack (config keys), todo, the mock's README table, the schema descriptions, SPEC §15 and ADR-011.
+- Proof:
+  - Tests: **138/138**.
+  - Web project compile: 0 `CS` errors. The copy to `bin` is blocked again by the user's running site (PID 51688), which was left running.
+  - Not run end to end after this change, because the user's site holds port 5000.
+- **Next:** stop the running site, rebuild, then start it with the "Opti ID mock" profile. The startup log should read `Opti ID enabled (authority: local Opti ID mock; standard CMS header)`. As the super admin, check that the CMS ⇄ Commerce dropdown appears in the header.
+- **Also next:**
+  - With Graph up (start Docker Desktop and the emulator), sign in as `super.admin@commerce-demo.local` and run Admin → User Synchronization.
+  - Check that the 5 users and their roles appear in Set Access Rights.
+  - Then tick the last SPEC §15 criterion.
+
+## Session 10 — 2026-12-11: Opti ID mock in its own solution, then its own repository
+
+- **Why:** the user asked for the mock and its tests to be a separate solution, so the site's solution doesn't build or test a local-only tool. Not in PLAN.md; the user approved it directly and chose the `tools/optiid-mock` location.
+- **Changes:**
+  - `src/Commerce.Demo.OptiIdMock` → `tools/optiid-mock/src/Commerce.Demo.OptiIdMock` (content unchanged except README paths and a new "Solution" section).
+  - New `tools/optiid-mock/OptiIdMock.slnx` and `tools/optiid-mock/nuget.config` (nuget.org + Optimizely feed).
+  - New test project `tools/optiid-mock/tests/Commerce.Demo.OptiIdMock.Tests` with the 6 mock test files (namespace `Commerce.Demo.OptiIdMock.Tests`).
+    - The contract tests in `UserManagementEndpointsTests` load `EPiServer.OptimizelyIdentity` DTOs by name. That assembly used to arrive through Business → Core, so the test project now references `EPiServer.OptimizelyIdentity` 13.6.0 directly. Without it, 6 tests failed with `Type.GetType` errors.
+  - `GlobalHeaderOptionsTests` and `OptimizelyIdentityOptionsBindingTests` test the site's own Opti ID wiring against EPiServer, so they stay in `Commerce.Demo.Tests`, moved to `OptiId/` (namespace `Commerce.Demo.Tests.OptiId`).
+  - Removed the mock from `Commerce.Demo.slnx` and its project reference from `Commerce.Demo.Tests.csproj`.
+  - Docs: CLAUDE.md, README, SPEC §15, PLAN Phase 11, architecture, stack, ADR-011 (dated note), the Startup comment.
+- **Then:** the user moved `tools/optiid-mock` into a separate repository, [optimizely-optiid-mock](https://github.com/milosranko/optimizely-optiid-mock) (solution `src/OptiIdMock.slnx`). Docs in this repository now point there; the `tools/` paths below are historical.
+- **Proof:**
+  - `dotnet build tools/optiid-mock/OptiIdMock.slnx`: 0 errors.
+  - `dotnet test --project tools/optiid-mock/tests/Commerce.Demo.OptiIdMock.Tests`: **51/51**.
+  - `dotnet test --project src/Commerce.Demo.Tests/Commerce.Demo.Tests.csproj -p:SolutionDir=...\src\`: **87/87**.
+  - `dotnet build src/Commerce.Demo.slnx`: 0 errors (after the user fixed the `Helpers` namespace in the views). `dotnet test --project` on the main tests still needs `-p:SolutionDir=...`, because Core's post-build step uses `$(SolutionDir)`.
+
 ---
 
 ## Quick Status
-Last Session: 2026-11-24
+Last Session: 2026-12-11
 Current Phase: Active Development (v2.2.0)
 Overall Progress: Platform upgraded to .NET 10 / CMS 13.6 / Commerce 15.5 (Session 3); cookies consent hardened (P0–P4); external financial products in Optimizely Graph (Session 4, ADR-009); real Graph + real feed (Session 5); cloud import as an Azure Function (Session 6, ADR-010; deployed to Azure on Node 24 and first cloud run succeeded, Session 7)
 Active Blockers: None

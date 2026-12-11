@@ -366,6 +366,29 @@ Fashion (Catalog - USD, English)
 - [x] Secrets come from App Settings / Key Vault references only; keys and the feed body are never logged
 - [x] CMS content in the `default` source is unaffected: after two Function runs on 2026-11-20, all 6 CMS documents were identical (key, version, locale, lastModified).
 
+### 15. Local Opti ID Mock (Implemented — ADR-011)
+
+**User Story:** As a developer, I want to sign in to the back office locally through Opti ID with users, groups and roles that I define in a JSON file, so I can test login, role mapping, access rights and user sync without real Optimizely credentials.
+
+**Scope:** A standalone ASP.NET Core minimal API, `Commerce.Demo.OptiIdMock` (separate repository `optimizely-optiid-mock`), on `https://localhost:5100`. It has no Optimizely packages and is never deployed. It imitates the Opti ID endpoints that `AddOptimizelyIdentity()` calls:
+- OIDC discovery, JWKS, authorize, token (authorization code + PKCE, refresh token), userinfo and logout.
+- The User Management API: `api/users/{id}/instancepermissions`, `api/usergroups` and `api/users`.
+
+The web project points `EPiServer:Cms:OptimizelyIdentity:Authority` at the mock through a dedicated launch profile. The Opti ID package itself runs unchanged.
+
+**Behaviour:**
+- Users, groups, instances, the organization and the OIDC client come from `optiid-mock.json`, validated against `optiid-mock.schema.json` (JSON Schema 2020-12) at startup. An invalid file stops the mock with errors that name the JSON path.
+- A user's roles on the instance are the union of the roles their groups grant it. A Super Admin role on an `Admin Center` instance in the same organization enables user sync.
+- Login shows a user picker that lists each user with their groups and roles.
+
+**Acceptance Criteria:**
+- [x] The mock starts with `dotnet run`. An invalid data file stops it with clear errors.
+- [x] Signing in at `/ui/cms` with the "Opti ID mock" launch profile works for each sample user, and CMS access follows the roles from the JSON. A user without instance access gets the 403 page. Verified on 2026-12-09 through the package's own user-sync API, since `/ui` pages need Graph.
+- [ ] Admin → User Synchronization, run as the Super Admin, imports the JSON users and roles. Partly verified: `canSync` is true only for the Super Admin, and the API shapes are contract-tested. Still needed: a browser run with Graph up.
+- [x] Token refresh and logout work.
+- [x] The web site refuses to start with a `localhost` Opti ID authority outside Development.
+- [x] Codes, tokens and secrets are never logged. The API endpoints reject requests without a valid mock-issued Bearer token.
+
 ---
 
 ## User Flows
